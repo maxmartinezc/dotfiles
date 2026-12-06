@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use dotfiles_core::changes::Change;
 use dotfiles_core::watcher::Unpushed;
 
 use super::process::{self, git, git_line};
@@ -50,6 +51,35 @@ impl Git {
             .lines()
             .map(str::to_string)
             .collect()
+    }
+
+    /// Each uncommitted change, read with `-z` so paths are never quoted.
+    #[must_use]
+    pub fn changes(&self) -> Vec<Change> {
+        let out = git(&self.repo, &["status", "--porcelain", "-z"]).unwrap_or_default();
+        let mut fields = out.split('\0').filter(|f| !f.is_empty());
+        let mut list = Vec::new();
+        while let Some(entry) = fields.next() {
+            let (Some(code), Some(path)) = (entry.get(..2), entry.get(3..)) else {
+                continue;
+            };
+            if code.contains('R') || code.contains('C') {
+                // The next field is the old name.
+                fields.next();
+            }
+            list.push(Change::new(code, path));
+        }
+        list
+    }
+
+    /// Shows `git diff` for `paths` (all when empty) on the terminal.
+    ///
+    /// # Errors
+    /// Git's failure.
+    pub fn show_diff(&self, paths: &[String]) -> Result<(), String> {
+        let mut args = vec!["diff", "--"];
+        args.extend(paths.iter().map(String::as_str));
+        process::git_attached(&self.repo, &args)
     }
 
     /// The remote's default branch name, or `master`/`main` locally.

@@ -3,6 +3,7 @@
 
 mod adopt;
 mod check;
+mod diff;
 mod init;
 mod install;
 mod links;
@@ -91,6 +92,7 @@ pub fn run(args: &Args, ctx: &Ctx<'_>, out: &mut Outcome) {
         Command::Sync => sync::sync(ctx, out),
         Command::Update => update::update(ctx, args.deps, out),
         Command::Status => status::status(ctx, out),
+        Command::Diff(paths) => diff::diff(ctx, paths, out),
         Command::Check => check::check(ctx, out),
         Command::Watch(arg) => watch::watch(ctx, *arg, args.dry_run, out),
         Command::Help | Command::Version => Ok(()),

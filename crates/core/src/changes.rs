@@ -1,0 +1,133 @@
+//! This Mac's uncommitted changes: what kind each is, where a path given on
+//! the command line lives in the repository, and which changes it covers.
+
+use std::path::Path;
+
+use crate::manifest::Manifest;
+
+/// What happened to a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangeKind {
+    /// Its contents changed.
+    Modified,
+    /// It is not tracked yet.
+    New,
+    /// It is gone.
+    Deleted,
+    /// It was moved.
+    Renamed,
+}
+
+/// One uncommitted change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    /// What happened.
+    pub kind: ChangeKind,
+    /// The file, relative to the repository (a folder ends with `/`).
+    pub path: String,
+}
+
+impl Change {
+    /// A change from Git's two-letter status `code` (`" M"`, `"??"`, ...).
+    #[must_use]
+    pub fn new(code: &str, path: &str) -> Self {
+        let kind = if code == "??" || code.contains('A') {
+            ChangeKind::New
+        } else if code.contains('D') {
+            ChangeKind::Deleted
+        } else if code.contains('R') {
+            ChangeKind::Renamed
+        } else {
+            ChangeKind::Modified
+        };
+        Self {
+            kind,
+            path: path.to_string(),
+        }
+    }
+}
+
+/// Where the absolute `path` lives in the repository: a path inside the
+/// repository as it is, or a linked path under home through its `[[link]]`.
+/// The empty string stands for the whole repository; `None` when neither.
+#[must_use]
+pub fn repo_path(path: &Path, home: &Path, repo: &Path, m: &Manifest) -> Option<String> {
+    if let Ok(rel) = path.strip_prefix(repo) {
+        return Some(rel.to_string_lossy().into_owned());
+    }
+    let rel = path.strip_prefix(home).ok()?.to_string_lossy().into_owned();
+    m.links.iter().find_map(|l| {
+        if rel == l.target {
+            Some(l.source.clone())
+        } else {
+            rel.strip_prefix(&format!("{}/", l.target))
+                .map(|rest| format!("{}/{rest}", l.source))
+        }
+    })
+}
+
+/// True when `path` (relative to the repository) is within one of `scope`;
+/// an empty scope, or an empty entry, covers everything.
+#[must_use]
+pub fn within(path: &str, scope: &[String]) -> bool {
+    let path = path.trim_end_matches('/');
+    let inside =
+        |outer: &str, inner: &str| inner == outer || inner.starts_with(&format!("{outer}/"));
+    scope.is_empty()
+        || scope
+            .iter()
+            .any(|s| s.is_empty() || inside(s, path) || inside(path, s))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::manifest::link_entry;
+
+    #[test]
+    fn reads_git_codes() {
+        let kind = |code| Change::new(code, "x").kind;
+        assert_eq!(kind(" M"), ChangeKind::Modified);
+        assert_eq!(kind("MM"), ChangeKind::Modified);
+        assert_eq!(kind("??"), ChangeKind::New);
+        assert_eq!(kind("A "), ChangeKind::New);
+        assert_eq!(kind(" D"), ChangeKind::Deleted);
+        assert_eq!(kind("R "), ChangeKind::Renamed);
+    }
+
+    #[test]
+    fn finds_paths_in_the_repository() {
+        let text = format!(
+            "{}{}",
+            link_entry(".zshrc", ".zshrc"),
+            link_entry("nvim", ".config/nvim")
+        );
+        let m = Manifest::parse(&text).unwrap();
+        let (home, repo) = (Path::new("/h"), Path::new("/h/.dotfiles"));
+        let find = |p: &str| repo_path(Path::new(p), home, repo, &m);
+        assert_eq!(find("/h/.zshrc").as_deref(), Some(".zshrc"));
+        assert_eq!(find("/h/.config/nvim").as_deref(), Some("nvim"));
+        assert_eq!(
+            find("/h/.config/nvim/lua/x.lua").as_deref(),
+            Some("nvim/lua/x.lua")
+        );
+        assert_eq!(find("/h/.dotfiles/nvim").as_deref(), Some("nvim"));
+        assert_eq!(find("/h/.dotfiles").as_deref(), Some(""));
+        assert_eq!(find("/h/.bashrc"), None);
+        assert_eq!(find("/h/.config/nvimx"), None);
+        assert_eq!(find("/elsewhere"), None);
+    }
+
+    #[test]
+    fn scopes_changes() {
+        let scope = vec!["nvim".to_string()];
+        assert!(within("nvim/init.lua", &scope));
+        assert!(within("nvim", &scope));
+        assert!(!within("nvimx", &scope));
+        assert!(!within(".zshrc", &scope));
+        // A whole new folder that holds the asked path.
+        assert!(within("nvim/", &["nvim/lua/x.lua".to_string()]));
+        assert!(within(".zshrc", &[]));
+        assert!(within(".zshrc", &[String::new()]));
+    }
+}

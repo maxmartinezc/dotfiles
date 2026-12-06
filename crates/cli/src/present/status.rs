@@ -1,5 +1,6 @@
 //! The status view.
 
+use dotfiles_core::changes::{Change, ChangeKind};
 use dotfiles_core::status::{BrewState, ManualTodo, Source, StatusReport, StepState, StepStatus};
 use dotfiles_core::tools::ToolsReport;
 use dotfiles_core::watcher::Unpushed;
@@ -19,10 +20,10 @@ pub fn commits(n: u64) -> String {
 
 fn branch_state(s: &Source) -> String {
     let branch = s.branch.as_deref().unwrap_or("a detached HEAD");
-    let state = if s.dirty == 0 {
+    let state = if s.changes.is_empty() {
         "clean".to_string()
     } else {
-        format!("{} uncommitted change(s)", s.dirty)
+        format!("{} uncommitted change(s)", s.changes.len())
     };
     let push = match s.unpushed {
         Unpushed::Commits(0) => String::new(),
@@ -132,6 +133,33 @@ fn links(total: usize, not_linked: &[String]) -> String {
     )
 }
 
+/// The most changes `status` lists.
+const LISTED: usize = 10;
+
+/// One change: its kind in a word, then the path.
+#[must_use]
+pub fn change(c: &Change) -> String {
+    let kind = match c.kind {
+        ChangeKind::Modified => "modified",
+        ChangeKind::New => "new",
+        ChangeKind::Deleted => "deleted",
+        ChangeKind::Renamed => "renamed",
+    };
+    format!("  {kind:<8}  {}", c.path)
+}
+
+/// The uncommitted changes under the status table, when there are any.
+fn changes(out: &mut Outcome, s: &Source) {
+    if s.changes.is_empty() {
+        return;
+    }
+    out.say(format!("Uncommitted changes (see them: {PROGRAM} diff):"));
+    out.stdout.extend(s.changes.iter().take(LISTED).map(change));
+    if s.changes.len() > LISTED {
+        out.say(format!("  ... and {} more", s.changes.len() - LISTED));
+    }
+}
+
 /// The status view.
 #[must_use]
 pub fn report(report: &StatusReport) -> Outcome {
@@ -148,9 +176,11 @@ pub fn report(report: &StatusReport) -> Outcome {
                 "  Live files use {}; run `{PROGRAM} status` there to see this Mac.",
                 live.display()
             ));
+            changes(&mut out, source);
         }
-        StatusReport::Machine { todos, .. } => {
+        StatusReport::Machine { source, todos, .. } => {
             out.stdout.extend(rows(&machine_rows(report)));
+            changes(&mut out, source);
             if !todos.is_empty() {
                 out.say("To do by hand:");
                 out.stdout

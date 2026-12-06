@@ -4,6 +4,7 @@
 
 pub mod adopt;
 pub mod audit;
+pub mod changes;
 pub mod fingerprint;
 pub mod interval;
 pub mod link_plan;

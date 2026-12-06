@@ -80,7 +80,8 @@ with `--force` to refresh the file.
 | `sync`                   | list this Mac's unpushed commits and push them once you confirm              |
 | `install`                | link every `[[link]]`, run the `[[step]]` entries, install the watcher       |
 | `update`                 | pull the default branch into the live checkout, then install                 |
-| `status`                 | what is set up on this Mac and what is left to do by hand                    |
+| `status`                 | what is set up on this Mac, its uncommitted changes, and what is left to do  |
+| `diff [PATH...]`         | this Mac's uncommitted changes, all or for `~/` or repository paths          |
 | `check`                  | audit the repository (manifest, secrets, READMEs; notes home paths); read-only |
 | `watch [on\|off\|30m..8h]` | manage the watcher; with no value, show it                                   |
 
@@ -98,8 +99,10 @@ The **live checkout** is `~/.dotfiles`: your live files are symlinks into it, so
 apps make to a linked file change that clone. A real `install`, `update`, or watcher change
 runs only there; any other clone is a development copy where a dry run, `status`, and
 `check` work but nothing live changes. The live checkout stays on the default branch. Edits
-that apps make show up as uncommitted changes (the watcher tells you); commit the ones to
-keep, discard the rest, and `dotfiles sync` to share them. Nothing is pushed without your
+that apps make show up as uncommitted changes (the watcher tells you). `dotfiles status`
+lists them and `dotfiles diff` shows them, all or for one path such as
+`dotfiles diff ~/.claude/settings.json`; commit the ones to keep, discard the rest, and
+`dotfiles sync` to share them. Nothing is pushed without your
 confirmation. `dotfiles update` brings in what your other Macs pushed: it refuses if the
 live checkout has uncommitted changes (and says how to keep or discard them), fetches,
 fast-forwards or merges the default branch, and installs.

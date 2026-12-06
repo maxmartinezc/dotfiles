@@ -19,6 +19,24 @@ fn output(cmd: &mut Command, program: &str) -> Result<String, String> {
     }
 }
 
+/// Runs git in `dir` with the terminal attached (its pager and colours).
+///
+/// # Errors
+/// When git cannot start or fails.
+pub fn git_attached(dir: &Path, args: &[&str]) -> Result<(), String> {
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .status()
+        .map_err(|e| format!("cannot run git: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("git {} failed", args.join(" ")))
+    }
+}
+
 /// Runs git in `dir`; stdout on success, stderr on failure.
 pub fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     output(Command::new("git").arg("-C").arg(dir).args(args), "git")

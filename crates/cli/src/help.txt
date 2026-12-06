@@ -13,7 +13,10 @@ Commands:
   install        Link the dotfiles, run the setup steps, and set up the watcher
   update         Pull the default branch into the live checkout, then install. Setup steps run
                  only when the pulled commits changed the files they watch
-  status         Show what is set up on this Mac and what is left to do by hand
+  status         Show what is set up on this Mac, its uncommitted changes, and what is left
+                 to do by hand
+  diff [PATH...] Show this Mac's uncommitted changes, all or for some paths (~/.zshrc or a
+                 path in the repository). Changes nothing
   check          Audit the repository: manifest, secrets, READMEs; notes home paths. Changes nothing
   watch [VALUE]  Manage the repository watcher. VALUE is on, off, status (default), or how
                  often it checks: 30m, 1h, 3h, 5h, 8h
@@ -29,8 +32,8 @@ Options:
   --deps         (install, update) Run every setup step, even when nothing changed
 
 For testing:
-  --home DIR     (install, init, update, status, watch, link, unlink, sync) Use an alternate
-                 home. Setup steps are skipped and the watcher plist is written but not
+  --home DIR     (install, init, update, status, watch, link, unlink, sync, diff) Use an
+                 alternate home. Setup steps are skipped and the watcher plist is written but not
                  loaded. Not for a real setup.
 
 Live checkout: a real install, update, link, unlink, sync, or watch change must run on ~/.dotfiles,

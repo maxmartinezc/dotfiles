@@ -53,3 +53,13 @@ fn parses_link_unlink_and_sync() {
     assert_eq!(p("sync").map(|a| a.command), Ok(Command::Sync));
     assert!(p("sync --dry-run").is_err());
 }
+
+#[test]
+fn parses_diff_with_or_without_paths() {
+    assert_eq!(p("diff").map(|a| a.command), Ok(Command::Diff(Vec::new())));
+    assert_eq!(
+        p("diff ~/.zshrc --home h").map(|a| a.command),
+        Ok(Command::Diff(vec!["~/.zshrc".into()]))
+    );
+    assert!(p("diff --dry-run").is_err());
+}

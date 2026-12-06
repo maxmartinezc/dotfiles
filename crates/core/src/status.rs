@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use crate::changes::Change;
 use crate::manifest::Manifest;
 use crate::tools::ToolsReport;
 use crate::watcher::{Unpushed, WatcherState};
@@ -14,7 +15,7 @@ pub struct Source {
     /// The branch, or `None` when detached.
     pub branch: Option<String>,
     /// Uncommitted changes.
-    pub dirty: usize,
+    pub changes: Vec<Change>,
     /// Commits not on the remote yet.
     pub unpushed: Unpushed,
 }
@@ -165,9 +166,9 @@ pub fn todos(
     exists: impl Fn(&str) -> bool,
 ) -> Vec<ManualTodo> {
     let mut todos = Vec::new();
-    if source.dirty > 0 {
+    if !source.changes.is_empty() {
         todos.push(ManualTodo::Commit {
-            dirty: source.dirty,
+            dirty: source.changes.len(),
             repo: source.repo.clone(),
         });
     }

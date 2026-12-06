@@ -91,6 +91,11 @@ fn repository(error: &Error) -> String {
             super::status::commits(*commits)
         ),
         Error::PushFailed(e) => format!("push failed: {e}"),
+        Error::NotManaged(p) => format!(
+            "{} is not linked by dotfiles.toml, and not in the repository",
+            p.display()
+        ),
+        Error::DiffFailed(e) => format!("could not show the changes: {e}"),
         _ => format!("{error:?}"),
     }
 }

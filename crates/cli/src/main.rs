@@ -142,7 +142,8 @@ fn repo(args: &Args, live: &Path) -> Result<PathBuf, String> {
 /// folder, and the parent folder resolved (not the path itself, which may be
 /// a link that `link` and `unlink` must see).
 fn absolute_paths(mut args: Args) -> Args {
-    if let Command::Link(paths) | Command::Unlink(paths) = &mut args.command {
+    if let Command::Link(paths) | Command::Unlink(paths) | Command::Diff(paths) = &mut args.command
+    {
         let cwd = env::current_dir().unwrap_or_default();
         for p in paths.iter_mut() {
             let full = normalise(&cwd.join(expand(p)));

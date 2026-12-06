@@ -21,7 +21,9 @@ fn source(dirty: usize) -> Source {
     Source {
         repo: "/r".into(),
         branch: Some("main".into()),
-        dirty,
+        changes: (0..dirty)
+            .map(|i| Change::new(" M", &format!("f{i}")))
+            .collect(),
         unpushed: Unpushed::Commits(dirty as u64),
     }
 }

@@ -37,7 +37,7 @@ pub fn report(ctx: &Ctx<'_>, manifest: &Manifest, facts: &RunFacts) -> Result<St
     let source = Source {
         repo: place.repo.clone(),
         branch: git.branch(),
-        dirty: git.dirty().len(),
+        changes: git.changes(),
         unpushed: git.unpushed(),
     };
     if place.is_development_copy() {

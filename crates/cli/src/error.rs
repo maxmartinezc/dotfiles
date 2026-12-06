@@ -86,6 +86,10 @@ pub enum Error {
         /// Why.
         why: ReleaseRefusal,
     },
+    /// A path given to `diff` that dotfiles does not manage.
+    NotManaged(PathBuf),
+    /// `git diff` failed.
+    DiffFailed(String),
     /// Unlinking failed part way; everything was put back.
     ReleaseFailed(String),
     /// `origin` has commits this checkout lacks.
@@ -116,6 +120,7 @@ impl Error {
                 | Self::Watcher(_)
                 | Self::AdoptFailed(_)
                 | Self::ReleaseFailed(_)
+                | Self::DiffFailed(_)
                 | Self::Behind { .. }
                 | Self::PushFailed(_)
         )

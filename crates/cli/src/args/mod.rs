@@ -40,6 +40,8 @@ pub enum Command {
     Sync,
     /// Show the state of this Mac.
     Status,
+    /// Show this Mac's uncommitted changes, all or for some paths.
+    Diff(Vec<PathBuf>),
     /// Audit the repository.
     Check,
     /// Manage the watcher.
@@ -85,6 +87,7 @@ fn applies(cmd: &Command, flag: &str) -> bool {
                 | C::Link(_)
                 | C::Unlink(_)
                 | C::Sync
+                | C::Diff(_)
         ),
         "--repo" => !matches!(cmd, C::Help | C::Version | C::Init(_)),
         _ => false,
@@ -129,6 +132,13 @@ fn command(it: &mut Words<'_>) -> Result<Command, String> {
         Some("status") => Command::Status,
         Some("check") => Command::Check,
         Some("sync") => Command::Sync,
+        Some("diff") => {
+            let mut paths = Vec::new();
+            while let Some(p) = it.next_if(|w| !w.starts_with('-')) {
+                paths.push(PathBuf::from(p));
+            }
+            Command::Diff(paths)
+        }
         Some(word @ ("link" | "unlink")) => {
             let mut paths = Vec::new();
             while let Some(p) = it.next_if(|w| !w.starts_with('-')) {

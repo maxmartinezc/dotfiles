@@ -7,6 +7,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 use dotfiles_core::adopt::Refusal;
+use dotfiles_core::audit::Finding;
 use dotfiles_core::manifest::ManifestError;
 use dotfiles_core::release::ReleaseRefusal;
 
@@ -92,13 +93,10 @@ pub enum Error {
     DiffFailed(String),
     /// Unlinking failed part way; everything was put back.
     ReleaseFailed(String),
-    /// `origin` has commits this checkout lacks.
-    Behind {
-        /// Such as `origin/main`.
-        upstream: String,
-        /// How many.
-        commits: u64,
-    },
+    /// `sync` found something that must never be committed.
+    SyncRefused(Vec<Finding>),
+    /// The commit failed.
+    CommitFailed(String),
     /// The push failed.
     PushFailed(String),
     /// The watcher agent could not be set up.
@@ -121,8 +119,8 @@ impl Error {
                 | Self::AdoptFailed(_)
                 | Self::ReleaseFailed(_)
                 | Self::DiffFailed(_)
-                | Self::Behind { .. }
                 | Self::PushFailed(_)
+                | Self::CommitFailed(_)
         )
     }
 }

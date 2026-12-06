@@ -150,4 +150,9 @@ impl Prompt for FakePrompt {
         self.asked.borrow_mut().push(question.into());
         *self.yes.borrow()
     }
+
+    fn ask(&self, question: &str) -> String {
+        self.asked.borrow_mut().push(question.into());
+        String::new()
+    }
 }

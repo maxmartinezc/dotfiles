@@ -60,7 +60,7 @@ fn repository(error: &Error) -> String {
         Error::FetchFailed(e) => format!("could not fetch from origin: {e}"),
         Error::NoUpstream(b) => format!("origin has no branch '{b}' to update from"),
         Error::MergeConflict { upstream, repo } => format!(
-            "{upstream} conflicts with local commits in {}; resolve it there, then run update again",
+            "{upstream} conflicts with local commits in {}; resolve it there, then try again",
             repo.display()
         ),
         Error::LiveTaken { live, url } => {
@@ -86,11 +86,15 @@ fn repository(error: &Error) -> String {
             )
         }
         Error::ReleaseFailed(e) => format!("unlinking failed ({e}); everything was put back"),
-        Error::Behind { upstream, commits } => format!(
-            "{upstream} has {} this Mac does not have yet; run: {PROGRAM} update, then {PROGRAM} sync again",
-            super::status::commits(*commits)
-        ),
+        Error::SyncRefused(found) => {
+            let lines: Vec<String> = found.iter().map(super::check::line).collect();
+            format!(
+                "never commit these; nothing was committed or pushed: {}",
+                lines.join("; ")
+            )
+        }
         Error::PushFailed(e) => format!("push failed: {e}"),
+        Error::CommitFailed(e) => format!("commit failed: {e}"),
         Error::NotManaged(p) => format!(
             "{} is not linked by dotfiles.toml, and not in the repository",
             p.display()
@@ -108,10 +112,8 @@ fn dirty(repo: &str, lines: &[String]) -> String {
     msg.extend(lines.iter().map(|l| format!("  {l}")));
     msg.push(String::new());
     msg.push(format!("See them:  git -C {repo} diff"));
-    msg.push("Keep them, then share them when you are ready:".into());
-    msg.push(format!(
-        "  git -C {repo} commit -am \"Describe the change\" && {PROGRAM} update && {PROGRAM} sync"
-    ));
+    msg.push("Keep them: commit and share them, and bring in the others' changes, with".into());
+    msg.push(format!("  {PROGRAM} sync"));
     msg.push("Or discard them:".into());
     msg.push(format!("  git -C {repo} checkout -- . && {PROGRAM} update"));
     if lines.iter().any(|l| l.starts_with("??")) {

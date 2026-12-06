@@ -1,21 +1,25 @@
-//! The pull line of `update`, and `init`'s clone line.
+//! What `update` brought in, and what `init` downloaded.
 
 use std::path::Path;
 
 use crate::commands::{LiveCheckout, Pull, Pulled};
 
+use dotfiles_core::changes::repo_name;
 use dotfiles_core::manifest::FILE_NAME;
+
+use super::status::count;
 
 use crate::outcome::{Outcome, PROGRAM};
 
-/// How the pull went.
+/// What `update` (or `sync`) brought in.
 #[must_use]
 pub fn pulled(p: &Pulled) -> Outcome {
-    let up = &p.upstream;
+    let remote = &p.remote;
     Outcome::lines(vec![match p.pull {
-        Pull::UpToDate => format!("Already up to date with {up}."),
-        Pull::FastForwarded => format!("Fast-forwarded to {up}."),
-        Pull::Merged => format!("Merged {up} into the current branch."),
+        Pull::UpToDate => format!("Nothing new in {remote}."),
+        Pull::FastForwarded | Pull::Merged => {
+            format!("Brought in {} from {remote}.", count(p.changes))
+        }
     }])
 }
 
@@ -23,10 +27,11 @@ pub fn pulled(p: &Pulled) -> Outcome {
 #[must_use]
 pub fn cloned(c: LiveCheckout, url: &str, live: &Path) -> Outcome {
     let live = live.display();
+    let name = repo_name(Some(url));
     Outcome::lines(vec![match c {
-        LiveCheckout::AlreadyThere => format!("{live} is already a clone of {url}"),
-        LiveCheckout::WouldClone => format!("Would clone {url} into {live}"),
-        LiveCheckout::Cloned => format!("Cloned {url} into {live}"),
+        LiveCheckout::AlreadyThere => format!("{live} already holds {name}"),
+        LiveCheckout::WouldClone => format!("Would download {name} into {live}"),
+        LiveCheckout::Cloned => format!("Downloaded {name} into {live}"),
     }])
 }
 
@@ -34,7 +39,7 @@ pub fn cloned(c: LiveCheckout, url: &str, live: &Path) -> Outcome {
 #[must_use]
 pub fn started() -> Outcome {
     Outcome::lines(vec![format!(
-        "The repository had no {FILE_NAME}, so a starter one was written and committed.\n\
+        "The repository had no {FILE_NAME}, so a starter one was added.\n\
          Add files from your home folder with: {PROGRAM} link ~/.zshrc"
     )])
 }

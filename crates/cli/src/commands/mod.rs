@@ -4,6 +4,7 @@
 mod adopt;
 mod check;
 mod diff;
+mod discard;
 mod init;
 mod install;
 mod links;
@@ -59,6 +60,12 @@ impl Ctx<'_> {
         Git::new(&self.place.repo)
     }
 
+    /// How messages name the repository online, such as `me/my-dotfiles`.
+    #[must_use]
+    pub fn remote(&self) -> String {
+        dotfiles_core::changes::repo_name(self.git().remote_url().as_deref())
+    }
+
     /// This run's backup folder.
     #[must_use]
     pub fn backups(&self) -> Backups {
@@ -94,6 +101,7 @@ pub fn run(args: &Args, ctx: &Ctx<'_>, out: &mut Outcome) {
         Command::Update => update::update(ctx, args.deps, out),
         Command::Status => status::status(ctx, out),
         Command::Diff(paths) => diff::diff(ctx, paths, out),
+        Command::Discard(paths) => discard::discard(ctx, paths, out),
         Command::Check => check::check(ctx, out),
         Command::Watch(arg) => watch::watch(ctx, *arg, args.dry_run, out),
         Command::Help | Command::Version => Ok(()),

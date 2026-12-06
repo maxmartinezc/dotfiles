@@ -1,5 +1,6 @@
-//! This Mac's uncommitted changes: what kind each is, where a path given on
-//! the command line lives in the repository, and which changes it covers.
+//! This Mac's changes not saved to the repository yet: what kind each is, how
+//! to name the repository, where a path given on the command line lives in
+//! it, and which changes that path covers.
 
 use std::path::Path;
 
@@ -44,6 +45,33 @@ impl Change {
             kind,
             path: path.to_string(),
         }
+    }
+}
+
+/// How messages name the repository: `owner/name` from a hosted URL
+/// (`https://host/owner/name.git`, `git@host:owner/name.git`), the folder's
+/// name for a local path, or "the repository" when there is no remote.
+#[must_use]
+pub fn repo_name(url: Option<&str>) -> String {
+    let Some(url) = url.map(str::trim).filter(|u| !u.is_empty()) else {
+        return "the repository".into();
+    };
+    let (path, hosted) = if let Some((_, rest)) = url.split_once("://") {
+        (rest.split_once('/').map_or("", |(_, p)| p), true)
+    } else if let Some((_, rest)) = url.split_once(':').filter(|(h, _)| !h.contains('/')) {
+        (rest, true)
+    } else {
+        (url, false)
+    };
+    let path = path.trim_end_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    let keep = if hosted { 2 } else { 1 };
+    let name = parts[parts.len().saturating_sub(keep)..].join("/");
+    if name.is_empty() {
+        url.to_string()
+    } else {
+        name
     }
 }
 
@@ -103,6 +131,24 @@ mod tests {
         assert_eq!(kind("A "), ChangeKind::New);
         assert_eq!(kind(" D"), ChangeKind::Deleted);
         assert_eq!(kind("R "), ChangeKind::Renamed);
+    }
+
+    #[test]
+    fn names_the_repository() {
+        let name = |u| repo_name(Some(u));
+        assert_eq!(
+            name("https://github.com/me/my-dotfiles.git"),
+            "me/my-dotfiles"
+        );
+        assert_eq!(name("https://github.com/me/my-dotfiles"), "me/my-dotfiles");
+        assert_eq!(name("git@github.com:me/my-dotfiles.git"), "me/my-dotfiles");
+        assert_eq!(
+            name("ssh://git@gitlab.example.com:22/team/me/dots.git"),
+            "me/dots"
+        );
+        assert_eq!(name("/tmp/x/my-dotfiles.git"), "my-dotfiles");
+        assert_eq!(name("/tmp/x/my-dotfiles/"), "my-dotfiles");
+        assert_eq!(repo_name(None), "the repository");
     }
 
     #[test]

@@ -20,7 +20,7 @@ fn update_merges_local_commits_and_aborts_on_conflict() {
     let out = f.run_on(&live, &["update"]);
     assert!(out.status.success(), "{}", output(&out));
     assert!(
-        stdout(&out).contains("Merged origin/master into the current branch."),
+        stdout(&out).contains("Brought in 1 change from origin."),
         "{}",
         output(&out)
     );
@@ -32,7 +32,7 @@ fn update_merges_local_commits_and_aborts_on_conflict() {
     // Nothing new: up to date.
     let again = f.run_on(&live, &["update"]);
     assert!(
-        stdout(&again).contains("Already up to date with origin/master."),
+        stdout(&again).contains("Nothing new in origin."),
         "{}",
         output(&again)
     );
@@ -44,7 +44,7 @@ fn update_merges_local_commits_and_aborts_on_conflict() {
     let conflict = f.run_on(&live, &["update"]);
     assert_eq!(conflict.status.code(), Some(1), "{}", output(&conflict));
     assert!(
-        stderr(&conflict).contains("conflicts with local commits"),
+        stderr(&conflict).contains("changed both on this Mac and in origin"),
         "{}",
         output(&conflict)
     );
@@ -66,7 +66,7 @@ fn update_refuses_a_folder_that_is_not_a_repository() {
     let out = f.run_on(&plain, &["update"]);
     assert_eq!(out.status.code(), Some(1), "{}", output(&out));
     assert!(
-        stderr(&out).contains("is not a Git working tree"),
+        stderr(&out).contains("is not a dotfiles repository"),
         "{}",
         output(&out)
     );

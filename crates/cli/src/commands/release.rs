@@ -12,7 +12,7 @@ use dotfiles_core::release::{self, ReleaseRefusal};
 use super::{Ctx, require_live};
 use crate::error::Error;
 use crate::outcome::Outcome;
-use crate::present::{adopt::to_push, release as present};
+use crate::present::{adopt::to_save, release as present};
 use crate::system::{files, links, repo};
 
 /// Unlinks `paths` (absolute).
@@ -46,7 +46,7 @@ pub fn unlink(ctx: &Ctx<'_>, paths: &[PathBuf], dry: bool, out: &mut Outcome) ->
     }
     release_all(ctx, &planned, &manifest).map_err(Error::ReleaseFailed)?;
     out.append(present::unlinked(&planned));
-    out.append(to_push(ctx.git().unpushed()));
+    out.append(to_save(&ctx.remote()));
     Ok(())
 }
 

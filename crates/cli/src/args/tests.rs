@@ -62,4 +62,8 @@ fn parses_diff_with_or_without_paths() {
         Ok(Command::Diff(vec!["~/.zshrc".into()]))
     );
     assert!(p("diff --dry-run").is_err());
+    assert_eq!(
+        p("discard ~/.zshrc --home h").map(|a| a.command),
+        Ok(Command::Discard(vec!["~/.zshrc".into()]))
+    );
 }

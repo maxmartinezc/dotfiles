@@ -3,34 +3,36 @@
 use dotfiles_core::changes::{Change, ChangeKind};
 use dotfiles_core::status::{BrewState, ManualTodo, Source, StatusReport, StepState, StepStatus};
 use dotfiles_core::tools::ToolsReport;
-use dotfiles_core::watcher::Unpushed;
 
 use super::watcher;
 use crate::outcome::{Outcome, PROGRAM};
 
-/// `1 commit`, `2 commits`.
+/// `1 change`, `2 changes`.
 #[must_use]
-pub fn commits(n: u64) -> String {
+pub fn count(n: usize) -> String {
     if n == 1 {
-        "1 commit".into()
+        "1 change".into()
     } else {
-        format!("{n} commits")
+        format!("{n} changes")
     }
 }
 
-fn branch_state(s: &Source) -> String {
-    let branch = s.branch.as_deref().unwrap_or("a detached HEAD");
+/// The repository's state: saved or not, and the branch when unusual.
+fn source_state(s: &Source) -> String {
     let state = if s.changes.is_empty() {
-        "clean".to_string()
+        format!("up to date with {}", s.remote)
     } else {
-        format!("{} uncommitted change(s)", s.changes.len())
+        format!(
+            "{} not saved to {} yet (run: {PROGRAM} sync)",
+            count(s.changes.len()),
+            s.remote
+        )
     };
-    let push = match s.unpushed {
-        Unpushed::Commits(0) => String::new(),
-        Unpushed::Commits(n) => format!(", {} to push", commits(n)),
-        Unpushed::NotPushed => ", not pushed yet".to_string(),
-    };
-    format!("{branch}, {state}{push}")
+    match s.branch.as_deref() {
+        Some(b) if b == s.default_branch => state,
+        Some(b) => format!("{state}; on branch {b}, not {}", s.default_branch),
+        None => format!("{state}; on no branch"),
+    }
 }
 
 fn step(s: &StepStatus) -> String {
@@ -68,18 +70,10 @@ fn step(s: &StepStatus) -> String {
 
 fn todo(t: &ManualTodo) -> String {
     match t {
-        ManualTodo::Commit { dirty, repo } => {
-            format!(
-                "commit or discard the {dirty} uncommitted change(s) in {} (apps edit linked files)",
-                repo.display()
-            )
-        }
-        ManualTodo::Push { commits: n } => {
-            format!(
-                "share your {} with your other Macs: {PROGRAM} sync",
-                commits(*n)
-            )
-        }
+        ManualTodo::Save { changes, remote } => format!(
+            "save the {} to {remote} with {PROGRAM} sync, or throw them away with {PROGRAM} discard",
+            count(*changes)
+        ),
         ManualTodo::Manifest(text) => text.clone(),
         ManualTodo::AllowWatcher => {
             format!(
@@ -153,7 +147,10 @@ fn changes(out: &mut Outcome, s: &Source) {
     if s.changes.is_empty() {
         return;
     }
-    out.say(format!("Uncommitted changes (see them: {PROGRAM} diff):"));
+    out.say(format!(
+        "Not saved to {} yet (see them: {PROGRAM} diff):",
+        s.remote
+    ));
     out.stdout.extend(s.changes.iter().take(LISTED).map(change));
     if s.changes.len() > LISTED {
         out.say(format!("  ... and {} more", s.changes.len() - LISTED));
@@ -167,9 +164,9 @@ pub fn report(report: &StatusReport) -> Outcome {
     match report {
         StatusReport::DevelopmentCopy { source, live } => {
             let text = format!(
-                "{} is a development copy ({})",
+                "{}: a development copy, {}",
                 source.repo.display(),
-                branch_state(source)
+                source_state(source)
             );
             out.stdout.extend(rows(&[("Source".into(), text)]));
             out.say(format!(
@@ -208,7 +205,7 @@ fn machine_rows(report: &StatusReport) -> Vec<(String, String)> {
     let mut table = vec![
         (
             "Source".to_string(),
-            format!("{} on {}", source.repo.display(), branch_state(source)),
+            format!("{}: {}", source.repo.display(), source_state(source)),
         ),
         ("Links".to_string(), links(*total, not_linked)),
     ];

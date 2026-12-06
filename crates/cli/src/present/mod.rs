@@ -1,6 +1,7 @@
 //! Results in words: everything the command prints is worded here.
 
 pub mod adopt;
+pub mod changes;
 pub mod check;
 pub mod errors;
 pub mod install;

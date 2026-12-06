@@ -99,11 +99,7 @@ fn refuses_a_real_install_outside_the_live_checkout() {
     let repo = f.repo();
     let out = f.run(&["install", "--repo", repo.to_str().unwrap()]);
     assert_eq!(out.status.code(), Some(2));
-    assert!(
-        stderr(&out).contains("must run on the live checkout"),
-        "{}",
-        stderr(&out)
-    );
+    assert!(stderr(&out).contains("must run in"), "{}", stderr(&out));
     assert!(fs::symlink_metadata(f.home().join(".zshrc")).is_err());
 }
 

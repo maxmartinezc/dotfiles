@@ -24,7 +24,8 @@ fn source(dirty: usize) -> Source {
         changes: (0..dirty)
             .map(|i| Change::new(" M", &format!("f{i}")))
             .collect(),
-        unpushed: Unpushed::Commits(dirty as u64),
+        default_branch: "main".into(),
+        remote: "me/dots".into(),
     }
 }
 
@@ -39,11 +40,10 @@ fn lists_the_todos_that_apply() {
     assert_eq!(
         all,
         vec![
-            ManualTodo::Commit {
-                dirty: 2,
-                repo: "/r".into()
+            ManualTodo::Save {
+                changes: 2,
+                remote: "me/dots".into()
             },
-            ManualTodo::Push { commits: 2 },
             ManualTodo::Manifest("run: herdr integration install claude".into()),
             ManualTodo::Manifest("open the iTerm profile".into()),
             ManualTodo::AllowWatcher,

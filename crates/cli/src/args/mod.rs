@@ -36,12 +36,14 @@ pub enum Command {
     Install,
     /// Pull and install.
     Update,
-    /// Push this Mac's commits, after asking.
+    /// Save this Mac's changes to the repository and bring in what is new.
     Sync,
     /// Show the state of this Mac.
     Status,
-    /// Show this Mac's uncommitted changes, all or for some paths.
+    /// Show what is not saved to the repository yet, all or for some paths.
     Diff(Vec<PathBuf>),
+    /// Throw away edits not saved yet, all or for some paths, after asking.
+    Discard(Vec<PathBuf>),
     /// Audit the repository.
     Check,
     /// Manage the watcher.
@@ -88,6 +90,7 @@ fn applies(cmd: &Command, flag: &str) -> bool {
                 | C::Unlink(_)
                 | C::Sync
                 | C::Diff(_)
+                | C::Discard(_)
         ),
         "--repo" => !matches!(cmd, C::Help | C::Version | C::Init(_)),
         _ => false,
@@ -132,12 +135,16 @@ fn command(it: &mut Words<'_>) -> Result<Command, String> {
         Some("status") => Command::Status,
         Some("check") => Command::Check,
         Some("sync") => Command::Sync,
-        Some("diff") => {
+        Some(word @ ("diff" | "discard")) => {
             let mut paths = Vec::new();
             while let Some(p) = it.next_if(|w| !w.starts_with('-')) {
                 paths.push(PathBuf::from(p));
             }
-            Command::Diff(paths)
+            if word == "diff" {
+                Command::Diff(paths)
+            } else {
+                Command::Discard(paths)
+            }
         }
         Some(word @ ("link" | "unlink")) => {
             let mut paths = Vec::new();

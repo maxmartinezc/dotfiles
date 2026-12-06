@@ -86,28 +86,11 @@ impl WatcherState {
     }
 }
 
-/// Commits that are not on the remote yet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Unpushed {
-    /// This many commits beyond the upstream or the remote's default branch.
-    Commits(u64),
-    /// There is a remote but no branch to compare with.
-    NotPushed,
-}
-
-impl Default for Unpushed {
-    fn default() -> Self {
-        Self::Commits(0)
-    }
-}
-
 /// What is pending in the repository, for the watcher's notification.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Pending {
-    /// Uncommitted changes.
-    pub uncommitted: usize,
-    /// Unpushed commits.
-    pub unpushed: Unpushed,
+    /// Files not saved to the repository online yet.
+    pub unsaved: usize,
     /// Audit problems.
     pub problems: usize,
 }

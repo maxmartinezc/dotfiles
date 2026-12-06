@@ -1,10 +1,8 @@
 //! What `link` did or would do.
 
-use dotfiles_core::adopt::{Adoption, Refusal, commit_message};
-use dotfiles_core::watcher::Unpushed;
+use dotfiles_core::adopt::{Adoption, Refusal};
 
 use super::check::line;
-use super::status::commits;
 use crate::commands::Preview;
 use crate::outcome::{Outcome, PROGRAM};
 
@@ -33,28 +31,23 @@ pub fn would_link(previews: &[Preview]) -> Outcome {
     out
 }
 
-/// What was linked and committed.
+/// What was linked.
 #[must_use]
 pub fn added(planned: &[Adoption]) -> Outcome {
-    let mut out = Outcome::lines(
+    Outcome::lines(
         planned
             .iter()
             .map(|a| format!("Linked {} as {}", home(a), a.source))
             .collect(),
-    );
-    out.say(format!("Committed: {}", commit_message(planned)));
-    out
+    )
 }
 
-/// What is waiting to be pushed.
+/// The reminder to save what `link` or `unlink` recorded.
 #[must_use]
-pub fn to_push(unpushed: Unpushed) -> Outcome {
-    let n = match unpushed {
-        Unpushed::Commits(0) => return Outcome::default(),
-        Unpushed::Commits(n) => commits(n),
-        Unpushed::NotPushed => "Commits".into(),
-    };
-    Outcome::lines(vec![format!("{n} to push; run: {PROGRAM} sync")])
+pub fn to_save(remote: &str) -> Outcome {
+    Outcome::lines(vec![format!(
+        "Run {PROGRAM} sync to save this to {remote}."
+    )])
 }
 
 /// Why a path cannot be linked.

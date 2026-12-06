@@ -1,0 +1,23 @@
+[package]
+name = "dotfiles"
+description = "dotfiles: link a dotfiles repository into your home folder and keep it set up."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "dotfiles"
+path = "src/main.rs"
+
+[dependencies]
+dotfiles-core.workspace = true
+jiff.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

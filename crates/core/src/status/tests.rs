@@ -1,0 +1,83 @@
+use super::*;
+use crate::interval::Interval;
+use crate::watcher::AgentState;
+
+const MANIFEST: &str = r#"
+[[link]]
+source = "a"
+target = ".a"
+
+[[todo]]
+text = "run: herdr integration install claude"
+if_command = "herdr"
+unless_exists = "~/.claude/hook.sh"
+
+[[todo]]
+text = "open the iTerm profile"
+if_linked_now = ".iterm"
+"#;
+
+fn source(dirty: usize) -> Source {
+    Source {
+        repo: "/r".into(),
+        branch: Some("main".into()),
+        dirty,
+        unpushed: Unpushed::Commits(dirty as u64),
+    }
+}
+
+#[test]
+fn lists_the_todos_that_apply() {
+    let m = Manifest::parse(MANIFEST).unwrap();
+    let facts = RunFacts {
+        linked_now: vec![".iterm".into()],
+        watch_changed: true,
+    };
+    let all = todos(&m, &source(2), &facts, |_| true, |_| false);
+    assert_eq!(
+        all,
+        vec![
+            ManualTodo::Commit {
+                dirty: 2,
+                repo: "/r".into()
+            },
+            ManualTodo::Push { commits: 2 },
+            ManualTodo::Manifest("run: herdr integration install claude".into()),
+            ManualTodo::Manifest("open the iTerm profile".into()),
+            ManualTodo::AllowWatcher,
+            ManualTodo::FreshSessions,
+        ]
+    );
+    let none = todos(&m, &source(0), &RunFacts::default(), |_| false, |_| true);
+    assert!(none.is_empty());
+}
+
+#[test]
+fn counts_problems() {
+    let watcher = WatcherState {
+        preference: None,
+        default: Interval::H1,
+        agent: AgentState::NotLoaded,
+    };
+    let report = StatusReport::Machine {
+        source: source(0),
+        links: 2,
+        not_linked: vec![".a".into()],
+        tools: None,
+        steps: Some(vec![StepStatus {
+            name: "P".into(),
+            state: StepState::Brew {
+                file: "Brewfile".into(),
+                state: BrewState::NotSatisfied,
+            },
+        }]),
+        watcher,
+        todos: Vec::new(),
+    };
+    assert_eq!(report.problems(), 3);
+    let dev = StatusReport::DevelopmentCopy {
+        source: source(1),
+        live: "/h/.dotfiles".into(),
+    };
+    assert_eq!(dev.problems(), 0);
+}

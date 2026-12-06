@@ -1,0 +1,33 @@
+# The core does no I/O: files, processes, environment, clock and terminal
+# belong to the cli crate, which passes facts in and acts on the results.
+# This file replaces the workspace clippy.toml for this crate, so it repeats
+# the test allowances.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+
+disallowed-types = [
+  { path = "std::fs::File", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+  { path = "std::fs::OpenOptions", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+  { path = "std::process::Command", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+  { path = "std::time::SystemTime", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+  { path = "std::time::Instant", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+]
+disallowed-methods = [
+  { path = "std::fs::read", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+  { path = "std::fs::read_to_string", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+  { path = "std::fs::read_dir", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+  { path = "std::fs::write", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+  { path = "std::fs::create_dir_all", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+  { path = "std::fs::remove_file", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+  { path = "std::fs::rename", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+  { path = "std::env::var", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+  { path = "std::env::current_dir", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+  { path = "std::io::stdout", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+  { path = "std::io::stdin", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+]
+disallowed-macros = [
+  { path = "std::println", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+  { path = "std::eprintln", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+  { path = "std::print", reason = "the core is pure rules; do this in the cli crate and pass the result in" },
+]

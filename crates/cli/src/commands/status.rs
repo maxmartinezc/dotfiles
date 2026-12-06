@@ -37,8 +37,9 @@ pub fn report(ctx: &Ctx<'_>, manifest: &Manifest, facts: &RunFacts) -> Result<St
     let source = Source {
         repo: place.repo.clone(),
         branch: git.branch(),
-        changes: git.changes(),
-        unpushed: git.unpushed(),
+        default_branch: git.default_branch(),
+        changes: git.unsaved(),
+        remote: ctx.remote(),
     };
     if place.is_development_copy() {
         return Ok(StatusReport::DevelopmentCopy {

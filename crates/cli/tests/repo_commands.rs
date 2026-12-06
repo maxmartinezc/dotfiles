@@ -55,7 +55,7 @@ fn watch_run_announces_each_state_once() {
     write(&f.repo().join("shell/zshrc"), "export A=2\n");
     let first = f.run(&args);
     assert!(
-        stdout(&first).contains("1 uncommitted"),
+        stdout(&first).contains("1 change not saved to"),
         "{}",
         stdout(&first)
     );
@@ -103,7 +103,7 @@ fn update_pulls_then_installs() {
     ]);
     assert!(out.status.success(), "{}{}", stdout(&out), stderr(&out));
     assert!(
-        stdout(&out).contains("Fast-forwarded to origin/master"),
+        stdout(&out).contains("Brought in 1 change from origin."),
         "{}",
         stdout(&out)
     );
@@ -121,7 +121,7 @@ fn update_pulls_then_installs() {
         live.to_str().unwrap(),
     ]);
     assert_eq!(dirty.status.code(), Some(1));
-    assert!(stderr(&dirty).contains("uncommitted changes"));
+    assert!(stderr(&dirty).contains("not saved to origin yet"));
 }
 
 #[test]

@@ -47,7 +47,7 @@ fn unlink_puts_files_back_and_forgets_them() {
     );
     assert!(git(&live, &["status", "--porcelain"]).is_empty());
     assert!(
-        stdout(&out).contains("3 commits to push; run: dotfiles sync"),
+        stdout(&out).contains("Run dotfiles sync to save this to my-dotfiles."),
         "{}",
         output(&out)
     );

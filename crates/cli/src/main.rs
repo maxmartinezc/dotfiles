@@ -138,11 +138,14 @@ fn repo(args: &Args, live: &Path) -> Result<PathBuf, String> {
     })
 }
 
-/// Makes `link` and `unlink` paths absolute: `~` expanded, relative to the current
+/// Makes `link`, `unlink`, `diff` and `discard` paths absolute: `~` expanded, relative to the current
 /// folder, and the parent folder resolved (not the path itself, which may be
 /// a link that `link` and `unlink` must see).
 fn absolute_paths(mut args: Args) -> Args {
-    if let Command::Link(paths) | Command::Unlink(paths) | Command::Diff(paths) = &mut args.command
+    if let Command::Link(paths)
+    | Command::Unlink(paths)
+    | Command::Diff(paths)
+    | Command::Discard(paths) = &mut args.command
     {
         let cwd = env::current_dir().unwrap_or_default();
         for p in paths.iter_mut() {

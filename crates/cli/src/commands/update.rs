@@ -21,8 +21,10 @@ pub enum Pull {
 pub struct Pulled {
     /// HEAD before the pull.
     pub before: Option<String>,
-    /// The branch pulled, such as `origin/main`.
-    pub upstream: String,
+    /// The repository's name.
+    pub remote: String,
+    /// How many files it brought in.
+    pub changes: usize,
     /// How.
     pub pull: Pull,
 }
@@ -59,17 +61,18 @@ pub(super) fn pull(ctx: &Ctx<'_>) -> Result<Pulled, Error> {
     if !git.is_repo() {
         return Err(Error::NotARepo(repo));
     }
-    let lines = git.dirty();
-    if !lines.is_empty() {
-        return Err(Error::Dirty { repo, lines });
+    let remote = ctx.remote();
+    let changes = git.changes();
+    if !changes.is_empty() {
+        return Err(Error::Dirty { changes, remote });
     }
     let before = git.head();
-    let default = git.default_branch();
-    let upstream = format!("origin/{default}");
+    let upstream = git.upstream();
     git.fetch().map_err(Error::FetchFailed)?;
     if !git.has_ref(&upstream) {
-        return Err(Error::NoUpstream(default));
+        return Err(Error::NoUpstream(remote));
     }
+    let incoming = git.incoming().len();
     let pull = if git.behind(&upstream) == Some(0) {
         Pull::UpToDate
     } else if git.fast_forward(&upstream) {
@@ -77,12 +80,18 @@ pub(super) fn pull(ctx: &Ctx<'_>) -> Result<Pulled, Error> {
     } else if git.merge(&upstream) {
         Pull::Merged
     } else {
+        let files = git.conflicted();
         git.abort_merge();
-        return Err(Error::MergeConflict { upstream, repo });
+        return Err(Error::MergeConflict {
+            remote,
+            repo,
+            files,
+        });
     };
     Ok(Pulled {
         before,
-        upstream,
+        remote,
+        changes: incoming,
         pull,
     })
 }

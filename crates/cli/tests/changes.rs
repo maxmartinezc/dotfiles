@@ -1,4 +1,5 @@
-//! Seeing this Mac's uncommitted changes: `status` lists them, `diff` shows them.
+//! Seeing what is not saved to the repository yet: `status` lists it, `diff`
+//! shows it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
@@ -41,21 +42,30 @@ fn status_lists_local_changes_and_diff_shows_them() {
             .success()
     );
 
+    // Linked but not saved yet: status lists the new files.
+    let recorded = run(&f, &live, "status", &[]);
+    assert!(
+        stdout(&recorded).contains("4 changes not saved to my-dotfiles yet (run: dotfiles sync)"),
+        "{}",
+        output(&recorded)
+    );
+    let saved = f.run_with_input(&["sync", "--home", home.to_str().unwrap()], "y\n");
+    assert!(saved.status.success(), "{}", output(&saved));
     let clean = run(&f, &live, "status", &[]);
     assert!(
-        stdout(&clean).contains("on master, clean"),
+        stdout(&clean).contains("up to date with my-dotfiles"),
         "{}",
         output(&clean)
     );
     assert!(
-        !stdout(&clean).contains("Uncommitted changes"),
+        !stdout(&clean).contains("Not saved to"),
         "{}",
         output(&clean)
     );
     let nothing = run(&f, &live, "diff", &[]);
     assert!(nothing.status.success(), "{}", output(&nothing));
     assert!(
-        stdout(&nothing).contains("No uncommitted changes."),
+        stdout(&nothing).contains("No changes: everything here is saved to my-dotfiles."),
         "{}",
         output(&nothing)
     );
@@ -66,9 +76,12 @@ fn status_lists_local_changes_and_diff_shows_them() {
     write(&profile, "{\"a\": 1}\n");
     let st = run(&f, &live, "status", &[]);
     let text = stdout(&st);
-    assert!(text.contains("3 uncommitted change(s)"), "{text}");
     assert!(
-        text.contains("Uncommitted changes (see them: dotfiles diff):"),
+        text.contains("3 changes not saved to my-dotfiles yet"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Not saved to my-dotfiles yet (see them: dotfiles diff):"),
         "{text}"
     );
     assert!(text.contains("  modified  .zshrc"), "{text}");

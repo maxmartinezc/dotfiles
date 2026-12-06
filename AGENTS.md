@@ -73,7 +73,7 @@ Use the host Rust (Homebrew). Do not install or remove toolchains without asking
 
 ## Safety
 
-- Never run a real `install`, `update`, `init`, `link`, `unlink`, `sync`, or watcher change on the owner's home, and
+- Never run a real `install`, `update`, `init`, `link`, `unlink`, `sync`, `discard`, or watcher change on the owner's home, and
   never touch `~/.dotfiles` (the live checkout). Tests must use `--home` or a scratch `HOME`
   and must not load launchd agents.
 - Keep the backup, rollback, and live-checkout guarantees intact.

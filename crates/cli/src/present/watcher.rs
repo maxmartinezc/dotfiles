@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use dotfiles_core::watcher::{AgentState, Pending, Unpushed, WatcherState};
+use dotfiles_core::watcher::{AgentState, Pending, WatcherState};
 
 use crate::commands::{AgentAction, WatcherChange, WatcherReport};
 use dotfiles_core::interval::{Interval, Preference};
@@ -111,15 +111,13 @@ fn turned_on(
 
 /// The notification text for what is pending.
 #[must_use]
-pub fn pending(p: &Pending) -> String {
+pub fn pending(p: &Pending, remote: &str) -> String {
     let mut parts = Vec::new();
-    if p.uncommitted > 0 {
-        parts.push(format!("{} uncommitted", p.uncommitted));
-    }
-    match p.unpushed {
-        Unpushed::Commits(0) => {}
-        Unpushed::Commits(n) => parts.push(format!("{n} unpushed")),
-        Unpushed::NotPushed => parts.push("branch not pushed".into()),
+    if p.unsaved > 0 {
+        parts.push(format!(
+            "{} not saved to {remote} yet",
+            super::status::count(p.unsaved)
+        ));
     }
     if p.problems > 0 {
         parts.push(format!("{} check problem(s)", p.problems));

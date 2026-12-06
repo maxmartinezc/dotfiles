@@ -51,7 +51,7 @@ if an unrelated step failed. Common keys:
 | `watch`    | repository paths; after `update`, the step runs only if these changed      |
 
 `dotfiles install` always runs every step; `dotfiles update` runs a step only when the
-pulled commits changed a path it watches (`--deps` runs them all). A step with an empty
+changes brought in touched a path it watches (`--deps` runs them all). A step with an empty
 `watch` runs on `install` only.
 
 ### `kind = "brew-bundle"`

@@ -1,7 +1,7 @@
 //! What `unlink` did or would do.
 
 use dotfiles_core::manifest::Link;
-use dotfiles_core::release::{ReleaseRefusal, commit_message};
+use dotfiles_core::release::ReleaseRefusal;
 
 use crate::outcome::{Outcome, PROGRAM};
 
@@ -19,12 +19,10 @@ pub fn would_unlink(planned: &[Link]) -> Outcome {
     Outcome::lines(lines("Would unlink", planned))
 }
 
-/// What was unlinked and committed.
+/// What was unlinked.
 #[must_use]
 pub fn unlinked(planned: &[Link]) -> Outcome {
-    let mut out = Outcome::lines(lines("Unlinked", planned));
-    out.say(format!("Committed: {}", commit_message(planned)));
-    out
+    Outcome::lines(lines("Unlinked", planned))
 }
 
 /// Why a path cannot be unlinked.

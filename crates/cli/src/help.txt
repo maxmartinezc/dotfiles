@@ -4,25 +4,27 @@ Links a dotfiles repository into your home folder and keeps it set up. The
 repository describes what to link and set up in its dotfiles.toml.
 
 Commands:
-  init URL       Clone a dotfiles repository into ~/.dotfiles (the live checkout), then install.
-                 A repository without dotfiles.toml gets a starter one, committed
-  link PATH...   Move files or folders from your home folder into the repository at the same
-                 path, link them back, add their [[link]] entries, and commit. Refuses secrets
-  unlink PATH... The reverse: move linked files back into home, remove their entries, commit
-  sync           Commit this Mac's changes, bring in what your other Macs pushed (and install
-                 it), and push; all after one y
-  install        Link the dotfiles, run the setup steps, and set up the watcher
-  update         Pull the default branch into the live checkout, then install. Setup steps run
-                 only when the pulled commits changed the files they watch
-  status         Show what is set up on this Mac, its uncommitted changes, and what is left
-                 to do by hand
-  diff [PATH...] Show this Mac's uncommitted changes, all or for some paths (~/.zshrc or a
-                 path in the repository). Changes nothing
-  check          Audit the repository: manifest, secrets, READMEs; notes home paths. Changes nothing
-  watch [VALUE]  Manage the repository watcher. VALUE is on, off, status (default), or how
-                 often it checks: 30m, 1h, 3h, 5h, 8h
-  version        Show the version
-  help           Show this help
+  init URL          Download your repository into ~/.dotfiles, then install. A repository
+                    without dotfiles.toml gets a starter one
+  link PATH...      Move files or folders from your home folder into the repository at the
+                    same path, link them back, and add their [[link]] entries. Refuses secrets
+  unlink PATH...    The reverse: move linked files back into home and remove their entries
+  sync              Save this Mac's changes to the repository, and bring in (and install)
+                    what is new there; all after one y
+  discard [PATH...] Throw away edits not saved yet, all or for some paths, after one y
+  install           Link the dotfiles, run the setup steps, and set up the watcher
+  update            Bring in what is new in the repository, then install. Setup steps run
+                    only when what came in changed the files they watch
+  status            Show what is set up on this Mac, what is not saved yet, and what is
+                    left to do by hand
+  diff [PATH...]    Show what is not saved yet, all or for some paths (~/.zshrc or a path
+                    in the repository). Changes nothing
+  check             Audit the repository: manifest, secrets, READMEs; notes home paths.
+                    Changes nothing
+  watch [VALUE]     Manage the repository watcher. VALUE is on, off, status (default), or
+                    how often it checks: 30m, 1h, 3h, 5h, 8h
+  version           Show the version
+  help              Show this help
 
 Options:
   --repo DIR     The dotfiles repository. Default: $DOTFILES_REPO, else the nearest folder
@@ -33,20 +35,20 @@ Options:
   --deps         (install, update) Run every setup step, even when nothing changed
 
 For testing:
-  --home DIR     (install, init, update, status, watch, link, unlink, sync, diff) Use an
-                 alternate home. Setup steps are skipped and the watcher plist is written but not
-                 loaded. Not for a real setup.
+  --home DIR     (install, init, update, status, watch, link, unlink, sync, diff, discard)
+                 Use an alternate home. Setup steps are skipped and the watcher plist is
+                 written but not loaded. Not for a real setup.
 
-Live checkout: a real install, update, link, unlink, sync, or watch change must run on ~/.dotfiles,
-a clone of your dotfiles repository. Any other clone is a development copy: a dry run,
-status, and check work there, but never change your live files. Changes that apps make to
-linked files show up as uncommitted changes; sync commits and shares them. Nothing is
-committed or pushed without your confirmation.
+Your live files link into ~/.dotfiles, so a real install, update, link, unlink, sync,
+discard, or watch change runs only there. Any other copy is a development copy: a dry run,
+status, check, and diff work there, but never change your live files. Edits that apps make
+to linked files show up as not saved yet; sync saves them. Nothing is saved to the
+repository without your confirmation.
 
 A plain install is safe to run again. It:
   1. stops if a required tool, or a command a setup step needs, is missing
   2. backs up anything in the way to ~/.dotfiles-backup/ and links every [[link]] (a link
-     that points into another checkout is simply repointed); a failure rolls back the run
+     that points into another copy is simply repointed); a failure rolls back the run
   3. runs the [[step]] entries in order; each runs even if an unrelated one fails
   4. installs the repository watcher, hourly unless the manifest or your choice says otherwise
 It ends with the same view as `dotfiles status` and exits 1 if a step failed or something

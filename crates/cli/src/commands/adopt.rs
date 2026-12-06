@@ -56,7 +56,7 @@ pub fn link(
     let planned: Vec<Adoption> = previews.into_iter().map(|p| p.adoption).collect();
     adopt_all(ctx, &planned).map_err(Error::AdoptFailed)?;
     out.append(present::added(&planned));
-    out.append(present::to_push(ctx.git().unpushed()));
+    out.append(present::to_save(&ctx.remote()));
     Ok(())
 }
 

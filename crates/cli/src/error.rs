@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use dotfiles_core::adopt::Refusal;
 use dotfiles_core::audit::Finding;
+use dotfiles_core::changes::Change;
 use dotfiles_core::manifest::ManifestError;
 use dotfiles_core::release::ReleaseRefusal;
 
@@ -46,21 +47,23 @@ pub enum Error {
     NotARepo(PathBuf),
     /// The live checkout has uncommitted changes.
     Dirty {
-        /// The checkout.
-        repo: PathBuf,
-        /// `git status --porcelain` lines.
-        lines: Vec<String>,
+        /// The changes.
+        changes: Vec<Change>,
+        /// The repository's name.
+        remote: String,
     },
     /// `git fetch` failed.
     FetchFailed(String),
-    /// `origin` has no default branch to update from.
+    /// The repository online has nothing to bring in yet (its name).
     NoUpstream(String),
     /// The default branch conflicts with local commits.
     MergeConflict {
-        /// The upstream branch.
-        upstream: String,
+        /// The repository's name.
+        remote: String,
         /// The checkout.
         repo: PathBuf,
+        /// The files changed on both sides.
+        files: Vec<String>,
     },
     /// `~/.dotfiles` holds something other than a clone of the URL.
     LiveTaken {
@@ -91,6 +94,8 @@ pub enum Error {
     NotManaged(PathBuf),
     /// `git diff` failed.
     DiffFailed(String),
+    /// Git could not throw the changes away.
+    DiscardFailed(String),
     /// Unlinking failed part way; everything was put back.
     ReleaseFailed(String),
     /// `sync` found something that must never be committed.
@@ -119,6 +124,7 @@ impl Error {
                 | Self::AdoptFailed(_)
                 | Self::ReleaseFailed(_)
                 | Self::DiffFailed(_)
+                | Self::DiscardFailed(_)
                 | Self::PushFailed(_)
                 | Self::CommitFailed(_)
         )

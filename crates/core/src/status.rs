@@ -5,19 +5,22 @@ use std::path::PathBuf;
 use crate::changes::Change;
 use crate::manifest::Manifest;
 use crate::tools::ToolsReport;
-use crate::watcher::{Unpushed, WatcherState};
+use crate::watcher::WatcherState;
 
-/// The repository: where, which branch, how many uncommitted changes.
+/// The repository on this Mac: where, which branch, and what is not saved
+/// to the repository online yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Source {
-    /// The repository.
+    /// The folder.
     pub repo: PathBuf,
     /// The branch, or `None` when detached.
     pub branch: Option<String>,
-    /// Uncommitted changes.
+    /// The branch it normally uses.
+    pub default_branch: String,
+    /// Each file that differs from what the repository online last saved.
     pub changes: Vec<Change>,
-    /// Commits not on the remote yet.
-    pub unpushed: Unpushed,
+    /// How messages name the repository, such as `me/my-dotfiles`.
+    pub remote: String,
 }
 
 /// A Brewfile's state.
@@ -75,17 +78,12 @@ impl StepStatus {
 /// Something only a person can do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ManualTodo {
-    /// Commit or discard the live checkout's changes.
-    Commit {
-        /// How many.
-        dirty: usize,
-        /// The checkout.
-        repo: PathBuf,
-    },
-    /// Push the commits that are only on this Mac.
-    Push {
-        /// How many.
-        commits: u64,
+    /// Save this Mac's changes to the repository (or throw them away).
+    Save {
+        /// How many files.
+        changes: usize,
+        /// The repository's name.
+        remote: String,
     },
     /// A `[[todo]]` from the manifest.
     Manifest(String),
@@ -167,13 +165,10 @@ pub fn todos(
 ) -> Vec<ManualTodo> {
     let mut todos = Vec::new();
     if !source.changes.is_empty() {
-        todos.push(ManualTodo::Commit {
-            dirty: source.changes.len(),
-            repo: source.repo.clone(),
+        todos.push(ManualTodo::Save {
+            changes: source.changes.len(),
+            remote: source.remote.clone(),
         });
-    }
-    if let Unpushed::Commits(n @ 1..) = source.unpushed {
-        todos.push(ManualTodo::Push { commits: n });
     }
     todos.extend(
         manifest

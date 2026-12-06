@@ -3,9 +3,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use dotfiles_core::changes::Change;
-use dotfiles_core::watcher::Unpushed;
-
 use super::process::{self, git, git_line};
 
 /// The working tree at a folder.
@@ -41,46 +38,6 @@ impl Git {
     #[must_use]
     pub fn branch(&self) -> Option<String> {
         git_line(&self.repo, &["symbolic-ref", "--quiet", "--short", "HEAD"])
-    }
-
-    /// `git status --porcelain` lines.
-    #[must_use]
-    pub fn dirty(&self) -> Vec<String> {
-        git(&self.repo, &["status", "--porcelain"])
-            .unwrap_or_default()
-            .lines()
-            .map(str::to_string)
-            .collect()
-    }
-
-    /// Each uncommitted change, read with `-z` so paths are never quoted.
-    #[must_use]
-    pub fn changes(&self) -> Vec<Change> {
-        let args = ["status", "--porcelain", "-z", "--untracked-files=all"];
-        let out = git(&self.repo, &args).unwrap_or_default();
-        let mut fields = out.split('\0').filter(|f| !f.is_empty());
-        let mut list = Vec::new();
-        while let Some(entry) = fields.next() {
-            let (Some(code), Some(path)) = (entry.get(..2), entry.get(3..)) else {
-                continue;
-            };
-            if code.contains('R') || code.contains('C') {
-                // The next field is the old name.
-                fields.next();
-            }
-            list.push(Change::new(code, path));
-        }
-        list
-    }
-
-    /// Shows `git diff` for `paths` (all when empty) on the terminal.
-    ///
-    /// # Errors
-    /// Git's failure.
-    pub fn show_diff(&self, paths: &[String]) -> Result<(), String> {
-        let mut args = vec!["diff", "--"];
-        args.extend(paths.iter().map(String::as_str));
-        process::git_attached(&self.repo, &args)
     }
 
     /// The remote's default branch name, or `master`/`main` locally.
@@ -193,29 +150,6 @@ impl Git {
             .map(|s| s.lines().map(str::to_string).collect())
     }
 
-    /// Unpushed commits; `Commits(0)` when there is no remote.
-    #[must_use]
-    pub fn unpushed(&self) -> Unpushed {
-        if self.has_ref("@{u}") {
-            return Unpushed::Commits(self.count("@{u}..HEAD"));
-        }
-        let has_remote = git_line(&self.repo, &["remote"]).is_some_and(|r| !r.is_empty());
-        if !has_remote || !self.has_ref("HEAD") {
-            return Unpushed::Commits(0);
-        }
-        // No upstream: count commits beyond the remote's default branch.
-        let base = process::origin_head(&self.repo).or_else(|| {
-            ["origin/master", "origin/main"]
-                .into_iter()
-                .find(|c| self.has_ref(c))
-                .map(String::from)
-        });
-        match base {
-            Some(b) => Unpushed::Commits(self.count(&format!("{b}..HEAD"))),
-            None => Unpushed::NotPushed,
-        }
-    }
-
     /// Everything pending, for the watcher's fingerprint: status, diff,
     /// untracked files and their contents, and HEAD.
     #[must_use]
@@ -289,10 +223,8 @@ impl Git {
     pub fn abort_merge(&self) {
         let _ = git(&self.repo, &["merge", "--abort"]);
     }
-
-    fn count(&self, range: &str) -> u64 {
-        process::count(&self.repo, range).unwrap_or(0)
-    }
 }
+
+mod changes;
 #[cfg(test)]
 mod tests;

@@ -49,8 +49,7 @@ fn run_once(ctx: &Ctx<'_>, dry: bool, out: &mut Outcome) {
     let mut findings = check::findings(ctx).map(|(f, _)| f).unwrap_or_default();
     findings.retain(|f| !f.kind.is_note());
     let pending = Pending {
-        uncommitted: git.dirty().len(),
-        unpushed: git.unpushed(),
+        unsaved: git.unsaved().len(),
         problems: findings.len(),
     };
     if pending.is_clean() {
@@ -66,7 +65,7 @@ fn run_once(ctx: &Ctx<'_>, dry: bool, out: &mut Outcome) {
         return;
     }
     let subtitle = tilde(&ctx.place.repo, &ctx.place.home);
-    let message = present::pending(&pending);
+    let message = present::pending(&pending, &ctx.remote());
     if dry {
         out.say(format!(
             "Would notify [{PROGRAM}]\n  {subtitle}\n  {message}"

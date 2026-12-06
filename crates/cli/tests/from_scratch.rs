@@ -58,7 +58,7 @@ fn link_moves_files_into_the_repository_links_them_back_and_commits() {
     );
     assert!(git(&live, &["status", "--porcelain"]).is_empty());
     assert!(
-        stdout(&out).contains("2 commits to push; run: dotfiles sync"),
+        stdout(&out).contains("Run dotfiles sync to save this to my-dotfiles."),
         "{}",
         output(&out)
     );

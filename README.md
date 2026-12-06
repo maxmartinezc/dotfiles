@@ -14,57 +14,56 @@ cargo install --git https://github.com/maxmartinezc/dotfiles dotfiles
 
 Starting from nothing:
 
-1. Create an empty repository on GitHub (a README or LICENSE is fine), for example
-   `my-dotfiles`.
-2. `dotfiles init https://github.com/<you>/my-dotfiles`. It clones the repository into
-   `~/.dotfiles` (the live checkout) and, since there is no `dotfiles.toml` yet, writes and
-   commits a starter one.
+1. Create an empty repository on GitHub (or any Git host; a README or LICENSE is fine), for
+   example `my-dotfiles`. It is where your settings are kept.
+2. `dotfiles init https://github.com/<you>/my-dotfiles`. It downloads the repository into
+   `~/.dotfiles` and, since there is no `dotfiles.toml` yet, adds a starter one.
 3. `dotfiles link ~/.zshrc ~/.config/nvim` for each file or folder to keep. It moves them into
-   the repository at the same path (`.zshrc`, `.config/nvim`; choose another with `--as`),
-   links them back, adds their `[[link]]` entries, and commits. It refuses anything that looks
-   like a secret, anything under `~/.ssh`, links, and folders that hold their own Git
-   repository. Files that `.gitignore` leaves out are neither committed nor checked.
-   Preview with `--dry-run`: for a folder it lists every file it will commit, so you can
-   add what should stay out (caches, lock files) to `.gitignore` first.
+   `~/.dotfiles` at the same path (`.zshrc`, `.config/nvim`; choose another with `--as`),
+   links them back, and adds their `[[link]]` entries. It refuses anything that looks like a
+   secret, anything under `~/.ssh`, links, and folders that hold their own Git repository.
+   Files that `.gitignore` leaves out are neither saved nor checked. Preview with
+   `--dry-run`: for a folder it lists every file it will save, so you can add what should
+   stay out (caches, lock files) to `.gitignore` first.
 4. Optionally edit `dotfiles.toml` by hand for tools, setup steps, and reminders
-   ([reference](docs/manifest.md)), then commit. To install your Homebrew packages on
-   every Mac, see [Your Homebrew packages](#your-homebrew-packages).
-5. `dotfiles sync` shares your work: it commits this Mac's changes, brings in what your other
-   Macs pushed, and pushes, after one `y` (see [Syncing](#syncing)).
+   ([reference](docs/manifest.md)). To install your Homebrew packages too, see
+   [Your Homebrew packages](#your-homebrew-packages).
+5. `dotfiles sync` saves all of it to your repository, after one `y` (see
+   [Syncing](#syncing)).
 
 To stop managing a file, `dotfiles unlink ~/.zshrc` does the reverse of `link`: it moves the
-file back over its link, removes its `[[link]]` entry, and commits. It refuses while a step
-or check rule still uses the file. Your other Macs keep their link to the removed file
-after `update`; delete it there by hand.
+file back over its link and removes its `[[link]]` entry. It refuses while a step or check
+rule still uses the file.
 
 ## Setting up a new Mac
 
-`dotfiles` keeps your own settings in step across your Macs. On a new one:
+Your repository is all a new (or wiped) Mac needs:
 
 1. Install what your `[[tool]]` entries expect but no step installs, such as apps with
    their own installers. `install` stops with your hint if a required one is missing.
 2. Install Rust (`brew install rust`) and `dotfiles` (see the top of this page).
-3. `dotfiles init https://github.com/<you>/my-dotfiles`: it clones into `~/.dotfiles`,
+3. `dotfiles init https://github.com/<you>/my-dotfiles`: it downloads it into `~/.dotfiles`,
    links everything, runs your setup steps, and installs the watcher.
 4. `dotfiles status` lists what is left to do by hand (your `[[todo]]` entries).
 
-From then on, `dotfiles sync` keeps it in step with your other Macs.
-
 ## Syncing
 
-`dotfiles sync` does the whole round in one go:
+Apps edit your linked files, and `link` and `unlink` change `~/.dotfiles`. `dotfiles status`
+lists what is not saved to your repository yet, and `dotfiles diff` shows it, all or for one
+path such as `dotfiles diff ~/.claude/settings.json`. Then:
 
-1. Lists what it will do: the uncommitted changes to commit, the commits your other Macs
-   pushed to bring in, and what it will push. Nothing happens until you answer `y`.
-2. Commits every change. It suggests a message from the changed paths: press Enter to use
-   it, or type your own. It refuses, before doing anything, if a change holds something
-   that looks like a secret.
-3. Brings in the other Macs' commits and installs them (new links, setup steps), like
-   `dotfiles update`. If they conflict with your changes, it undoes the merge and stops;
-   your commit stays on this Mac and nothing is pushed.
-4. Pushes.
+- `dotfiles sync` saves it. It lists the files first and does nothing until you answer `y`.
+  It asks you to describe the change, suggesting a description from the file names (press
+  Enter to use it). It refuses, before doing anything, if a file looks like a secret. If
+  the repository has something this Mac does not (an edit on the website, or another Mac),
+  it brings that in and installs it (new links, setup steps) in the same go.
+- `dotfiles discard` throws edits away instead, all or for some paths, after a `y`. What
+  `link` and `unlink` did stays.
+- `dotfiles update` only brings in what is new in the repository, and refuses while
+  something is not saved yet.
 
-`dotfiles update` only brings in, and refuses while there are uncommitted changes.
+If the same lines of a file changed both on this Mac and in the repository, `sync` and
+`update` stop without losing anything and say how to combine them.
 
 ## Your Homebrew packages
 
@@ -82,7 +81,7 @@ kind = "brew-bundle"
 file = "Brewfile"
 ```
 
-Run `dotfiles sync` to commit and share both. On each Mac, `install` runs `brew bundle` for any
+Run `dotfiles sync` to save both. On each Mac, `install` runs `brew bundle` for any
 missing package and never upgrades. After installing something new, run the dump again
 with `--force` to refresh the file.
 
@@ -90,16 +89,17 @@ with `--force` to refresh the file.
 
 | command                  | what it does                                                                 |
 |--------------------------|------------------------------------------------------------------------------|
-| `init URL`               | clone your repository into `~/.dotfiles` (the live checkout), then `install` |
-| `link PATH...`           | move files from home into the repository, link them back, and commit         |
-| `unlink PATH...`         | move linked files back into home, drop their entries, and commit             |
-| `sync`                   | commit this Mac's changes, bring in the others', push; after one `y`         |
-| `install`                | link every `[[link]]`, run the `[[step]]` entries, install the watcher       |
-| `update`                 | pull the default branch into the live checkout, then install                 |
-| `status`                 | what is set up on this Mac, its uncommitted changes, and what is left to do  |
-| `diff [PATH...]`         | this Mac's uncommitted changes, all or for `~/` or repository paths          |
+| `init URL`               | download your repository into `~/.dotfiles`, then `install`                 |
+| `link PATH...`           | move files from home into the repository and link them back                |
+| `unlink PATH...`         | move linked files back into home and drop their entries                    |
+| `sync`                   | save this Mac's changes to the repository, bring in what is new; one `y`  |
+| `discard [PATH...]`      | throw away edits not saved yet, all or for some paths; one `y`            |
+| `install`                | link every `[[link]]`, run the `[[step]]` entries, install the watcher     |
+| `update`                 | bring in what is new in the repository, then install                       |
+| `status`                 | what is set up on this Mac, what is not saved yet, and what is left to do  |
+| `diff [PATH...]`         | what is not saved yet, all or for `~/` or repository paths                 |
 | `check`                  | audit the repository (manifest, secrets, READMEs; notes home paths); read-only |
-| `watch [on\|off\|30m..8h]` | manage the watcher; with no value, show it                                   |
+| `watch [on\|off\|30m..8h]` | manage the watcher; with no value, show it                                 |
 
 Options: `--repo DIR`, `--dry-run` (install, init, watch, link, unlink), `--as PATH` (link),
 `--no-watcher` (install, init),
@@ -109,19 +109,17 @@ The repository is `--repo`, else `$DOTFILES_REPO`, else the nearest folder above
 current one that holds `dotfiles.toml`, else `~/.dotfiles`. So inside a development clone,
 `dotfiles check` and `dotfiles install --dry-run` work on that clone.
 
-## Live checkout and development copies
+## `~/.dotfiles` and other copies
 
-The **live checkout** is `~/.dotfiles`: your live files are symlinks into it, so edits that
-apps make to a linked file change that clone. A real `install`, `update`, or watcher change
-runs only there; any other clone is a development copy where a dry run, `status`, and
-`check` work but nothing live changes. The live checkout stays on the default branch. Edits
-that apps make show up as uncommitted changes (the watcher tells you). `dotfiles status`
-lists them and `dotfiles diff` shows them, all or for one path such as
-`dotfiles diff ~/.claude/settings.json`. `dotfiles sync` commits and shares them (discard
-what you do not want first, with `git -C ~/.dotfiles checkout -- PATH`). Nothing is
-committed or pushed without your confirmation. `dotfiles update` brings in what your other Macs pushed: it refuses if the
-live checkout has uncommitted changes (and says how to keep or discard them), fetches,
-fast-forwards or merges the default branch, and installs.
+Your live files are links into `~/.dotfiles`, so a real `install`, `update`, `link`,
+`unlink`, `sync`, `discard`, or watcher change runs only there. Any other copy of the
+repository (one you develop in, say) is a development copy where a dry run, `status`,
+`check`, and `diff` work but nothing live changes. Nothing is saved to your repository
+without your `y`.
+
+Under the hood `~/.dotfiles` is a plain Git clone on the repository's default branch:
+`sync` commits and pushes, `update` fetches and merges. You can always use Git there
+directly.
 
 ## What install does
 
@@ -140,9 +138,9 @@ It is idempotent: a second run reports everything as already linked.
 ## The watcher
 
 A launchd agent, `local.dotfiles.watcher`, runs `dotfiles watch run` at login and then every
-hour (or the manifest's `[watcher] default`, or your choice). It notifies when the live
-checkout has uncommitted changes, unpushed commits, or `check` problems, once per distinct
-state. It reads local Git state only: no fetch, no commits, no pushes.
+hour (or the manifest's `[watcher] default`, or your choice). It notifies when something
+is not saved to your repository yet, or `check` finds problems, once per distinct state. It
+only looks at `~/.dotfiles`: it never downloads, saves, or changes anything.
 
 ```sh
 dotfiles watch          # show the saved choice and whether the agent is loaded

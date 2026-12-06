@@ -1,5 +1,5 @@
-//! `sync`: commit this Mac's changes, bring in the other Macs', and push, in
-//! one go after one confirmation.
+//! `sync`: save this Mac's changes to the repository and bring in what is new
+//! there, in one go after one confirmation.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use common::{Fixture, git, link, log, output, start, stderr, stdout, write};
 
-/// A clone of `origin` standing for another Mac.
+/// A clone of `origin`: an edit made elsewhere (GitHub's website, another Mac).
 fn other_mac(f: &Fixture, origin: &Path) -> PathBuf {
     let other = f.dir.path().join("other");
     git(
@@ -62,9 +62,8 @@ fn sync_commits_brings_in_and_pushes_after_one_yes() {
     assert!(declined.status.success(), "{}", output(&declined));
     let text = stdout(&declined);
     for expected in [
-        "To commit (1 change):\n  modified  .zshrc",
-        "To bring in from origin/master (1 commit), then install:",
-        "Add notes",
+        "To save to my-dotfiles (1 change):\n  modified  .zshrc",
+        "In my-dotfiles but not on this Mac yet (1 change), to bring in and install:\n  new       notes",
         "Go ahead? [y/N]",
         "Nothing was changed.",
     ] {
@@ -76,8 +75,11 @@ fn sync_commits_brings_in_and_pushes_after_one_yes() {
     let done = sync(&f, "y\n\n");
     assert!(done.status.success(), "{}", output(&done));
     let text = stdout(&done);
-    assert!(text.contains("Commit message [Update .zshrc]:"), "{text}");
-    assert!(text.contains("Pushed"), "{text}");
+    assert!(
+        text.contains("Describe the change [Update .zshrc]:"),
+        "{text}"
+    );
+    assert!(text.contains("my-dotfiles is up to date."), "{text}");
     assert!(log(&origin).contains("Update .zshrc\n"), "{}", log(&origin));
     assert_eq!(
         fs::read_to_string(live.join("notes")).unwrap(),
@@ -91,7 +93,7 @@ fn sync_commits_brings_in_and_pushes_after_one_yes() {
 
     let nothing = sync(&f, "");
     assert!(
-        stdout(&nothing).contains("Nothing to sync."),
+        stdout(&nothing).contains("Nothing to sync: my-dotfiles is up to date."),
         "{}",
         output(&nothing)
     );
@@ -109,7 +111,7 @@ fn sync_takes_your_message_and_pushes_unpushed_commits() {
         "{}",
         log(&origin)
     );
-    assert!(stdout(&done).contains("Pushed 1 commit to origin/master."));
+    assert!(stdout(&done).contains("my-dotfiles is up to date."));
 }
 
 #[test]
@@ -122,7 +124,11 @@ fn sync_refuses_to_commit_a_secret() {
     );
     let out = sync(&f, "y\n\n");
     assert_eq!(out.status.code(), Some(2), "{}", output(&out));
-    assert!(stderr(&out).contains("never commit"), "{}", output(&out));
+    assert!(
+        stderr(&out).contains("must never be saved"),
+        "{}",
+        output(&out)
+    );
     assert!(!git(&live, &["status", "--porcelain"]).is_empty());
     assert!(!log(&origin).contains("Update .zshrc"), "{}", log(&origin));
 }
@@ -141,7 +147,11 @@ fn sync_stops_on_a_conflict_and_pushes_nothing() {
     write(&f.home().join(".zshrc"), "export A=from-here\n");
     let out = sync(&f, "y\n\n");
     assert_eq!(out.status.code(), Some(1), "{}", output(&out));
-    assert!(stderr(&out).contains("conflicts"), "{}", output(&out));
+    assert!(
+        stderr(&out).contains(".zshrc changed both on this Mac and in my-dotfiles"),
+        "{}",
+        output(&out)
+    );
     assert!(
         log(&origin).starts_with("Change A elsewhere\n"),
         "{}",

@@ -257,6 +257,6 @@ fn the_watcher_turns_off_and_announces_each_state_once() {
     }
     assert_eq!(
         *mac.fakes.notifier.sent.borrow(),
-        vec!["1 uncommitted".to_string()]
+        vec!["1 change not saved to the repository yet".to_string()]
     );
 }

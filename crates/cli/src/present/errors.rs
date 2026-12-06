@@ -1,7 +1,9 @@
 //! A command's refusal or failure, worded for the command line.
 
-use crate::error::Error;
+use dotfiles_core::changes::{Change, repo_name};
 use dotfiles_core::manifest::FILE_NAME;
+
+use crate::error::Error;
 
 use crate::outcome::{Outcome, PROGRAM};
 
@@ -30,10 +32,10 @@ pub fn message(error: &Error) -> String {
             repo,
             url,
         } => format!(
-            "{what} changes this Mac, so it must run on the live checkout {},\n\
-             but this repository is {} (a development copy). To set up the live checkout:\n  \
+            "{what} changes this Mac, so it must run in {}, the folder your files link to,\n\
+             but this is {} (another copy). To set up {0}:\n  \
              {PROGRAM} init {}\n\
-             A dry run, status, and check work here.",
+             A dry run, status, check, and diff work here.",
             live.display(),
             repo.display(),
             url.as_deref().unwrap_or("<repository url>"),
@@ -52,24 +54,55 @@ pub fn message(error: &Error) -> String {
     }
 }
 
-/// The messages about the repository: Git, cloning, adding, syncing.
+/// The messages about the repository: downloading, bringing in, saving.
 fn repository(error: &Error) -> String {
     match error {
-        Error::NotARepo(p) => format!("{} is not a Git working tree", p.display()),
-        Error::Dirty { repo, lines } => dirty(&repo.display().to_string(), lines),
-        Error::FetchFailed(e) => format!("could not fetch from origin: {e}"),
-        Error::NoUpstream(b) => format!("origin has no branch '{b}' to update from"),
-        Error::MergeConflict { upstream, repo } => format!(
-            "{upstream} conflicts with local commits in {}; resolve it there, then try again",
-            repo.display()
+        Error::NotARepo(p) => format!(
+            "{} is not a dotfiles repository (it has no Git history)",
+            p.display()
         ),
-        Error::LiveTaken { live, url } => {
+        Error::Dirty { changes, remote } => dirty(changes, remote),
+        Error::FetchFailed(e) => format!("could not reach the repository online: {e}"),
+        Error::NoUpstream(remote) => {
             format!(
-                "{} already exists and is not a clone of {url}; move it away first",
-                live.display()
+                "{remote} has nothing to bring in yet; save this Mac's files with {PROGRAM} sync"
             )
         }
-        Error::CloneFailed(e) => format!("clone failed: {e}"),
+        Error::MergeConflict {
+            remote,
+            repo,
+            files,
+        } => conflict(remote, &repo.display().to_string(), files),
+        Error::LiveTaken { live, url } => {
+            format!(
+                "{} already exists and holds something other than {}; move it away first",
+                live.display(),
+                repo_name(Some(url))
+            )
+        }
+        Error::CloneFailed(e) => format!("could not download the repository: {e}"),
+        Error::SyncRefused(found) => {
+            let lines: Vec<String> = found.iter().map(super::check::line).collect();
+            format!(
+                "these must never be saved to the repository, so nothing was changed: {}",
+                lines.join("; ")
+            )
+        }
+        Error::PushFailed(e) => format!("could not save to the repository online: {e}"),
+        Error::CommitFailed(e) => format!("could not record the changes: {e}"),
+        Error::NotManaged(p) => format!(
+            "{} is not linked by dotfiles.toml, and not in the repository",
+            p.display()
+        ),
+        Error::DiffFailed(e) => format!("could not show the changes: {e}"),
+        Error::DiscardFailed(e) => format!("could not throw the changes away: {e}"),
+        _ => linking(error),
+    }
+}
+
+/// The messages of `link` and `unlink`.
+fn linking(error: &Error) -> String {
+    match error {
         Error::AdoptRefused { path, why } => {
             format!(
                 "cannot link {}: {}",
@@ -86,41 +119,36 @@ fn repository(error: &Error) -> String {
             )
         }
         Error::ReleaseFailed(e) => format!("unlinking failed ({e}); everything was put back"),
-        Error::SyncRefused(found) => {
-            let lines: Vec<String> = found.iter().map(super::check::line).collect();
-            format!(
-                "never commit these; nothing was committed or pushed: {}",
-                lines.join("; ")
-            )
-        }
-        Error::PushFailed(e) => format!("push failed: {e}"),
-        Error::CommitFailed(e) => format!("commit failed: {e}"),
-        Error::NotManaged(p) => format!(
-            "{} is not linked by dotfiles.toml, and not in the repository",
-            p.display()
-        ),
-        Error::DiffFailed(e) => format!("could not show the changes: {e}"),
         _ => format!("{error:?}"),
     }
 }
 
-fn dirty(repo: &str, lines: &[String]) -> String {
-    let mut msg = vec![
-        "the live checkout has uncommitted changes (usually edits an app made to a linked file):"
-            .to_string(),
-    ];
-    msg.extend(lines.iter().map(|l| format!("  {l}")));
+fn dirty(changes: &[Change], remote: &str) -> String {
+    let mut msg = vec![format!(
+        "this Mac has changes not saved to {remote} yet (often an app editing a linked file):"
+    )];
+    msg.extend(changes.iter().map(super::status::change));
     msg.push(String::new());
-    msg.push(format!("See them:  git -C {repo} diff"));
-    msg.push("Keep them: commit and share them, and bring in the others' changes, with".into());
-    msg.push(format!("  {PROGRAM} sync"));
-    msg.push("Or discard them:".into());
-    msg.push(format!("  git -C {repo} checkout -- . && {PROGRAM} update"));
-    if lines.iter().any(|l| l.starts_with("??")) {
-        msg.push(
-            "Untracked files (??) are not covered by these commands: move or delete them first."
-                .into(),
-        );
-    }
+    msg.push(format!("See them:         {PROGRAM} diff"));
+    msg.push(format!(
+        "Keep them:        {PROGRAM} sync (it also brings in what is new)"
+    ));
+    msg.push(format!("Throw them away:  {PROGRAM} discard"));
     msg.join("\n")
+}
+
+fn conflict(remote: &str, repo: &str, files: &[String]) -> String {
+    let what = if files.is_empty() {
+        "some files".to_string()
+    } else {
+        files.join(", ")
+    };
+    format!(
+        "{what} changed both on this Mac and in {remote}, in the same lines.\n\
+         Nothing was lost: your changes are kept on this Mac, and {remote} was not touched.\n\
+         To combine them by hand, with Git:\n  \
+         cd {repo} && git pull\n  \
+         (fix the lines Git marks in {what}, then: git commit -a)\n  \
+         {PROGRAM} sync"
+    )
 }

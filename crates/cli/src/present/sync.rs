@@ -1,30 +1,46 @@
-//! What `sync` found, asked, and pushed.
+//! What `sync` will do, asks, and did.
 
-use super::status::commits;
+use super::status::{change, commits};
+use crate::commands::SyncPlan;
 use crate::outcome::Outcome;
 
-/// The commits to push (newest first), or that there are none.
+/// The one question before anything happens.
+pub const QUESTION: &str = "Go ahead? [y/N]";
+
+/// The plan: what will be committed, brought in, and pushed.
 #[must_use]
-pub fn pending(list: &[String], dirty: usize) -> Outcome {
+pub fn plan(p: &SyncPlan) -> Outcome {
     let mut out = Outcome::default();
-    if list.is_empty() {
-        out.say("Nothing to push.");
-    } else {
-        out.say(format!("{} only on this Mac:", commits(list.len() as u64)));
-        out.stdout.extend(list.iter().map(|c| format!("  {c}")));
+    if !p.changes.is_empty() {
+        let n = p.changes.len();
+        let noun = if n == 1 { "change" } else { "changes" };
+        out.say(format!("To commit ({n} {noun}):"));
+        out.stdout.extend(p.changes.iter().map(change));
     }
-    if dirty > 0 {
+    if !p.incoming.is_empty() {
         out.say(format!(
-            "{dirty} uncommitted change(s) are not included; commit them first to share them."
+            "To bring in from {} ({}), then install:",
+            p.upstream,
+            commits(p.incoming.len() as u64)
         ));
+        out.stdout
+            .extend(p.incoming.iter().map(|c| format!("  {c}")));
+    }
+    if !p.outgoing.is_empty() || !p.changes.is_empty() {
+        out.say(format!("To push to {}:", p.upstream));
+        if !p.changes.is_empty() {
+            out.say("  the commit of the changes above");
+        }
+        out.stdout
+            .extend(p.outgoing.iter().map(|c| format!("  {c}")));
     }
     out
 }
 
-/// The question before pushing.
+/// The commit message question, with the suggestion.
 #[must_use]
-pub fn question(n: u64, upstream: &str) -> String {
-    format!("Push {} to {upstream}? [y/N]", commits(n))
+pub fn message_question(suggested: &str) -> String {
+    format!("Commit message [{suggested}]:")
 }
 
 /// The push went through.

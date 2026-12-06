@@ -1,5 +1,5 @@
 //! Starting from nothing, as anybody would: an empty repository, `init`,
-//! `link` the files to keep, and `sync` to push them after confirming.
+//! and `link` the files to keep (`sync` has its own tests).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
@@ -127,92 +127,6 @@ fn link_dry_run_and_as_choose_without_or_with_changes() {
     assert_eq!(
         fs::read_link(home.join(".zshrc")).unwrap(),
         live.join("shell/zshrc")
-    );
-}
-
-#[test]
-fn sync_pushes_only_after_confirmation() {
-    let f = Fixture::new();
-    let (origin, live) = start(&f);
-    let home = f.home();
-    write(&home.join(".zshrc"), "export A=1\n");
-    assert!(link(&f, &[&home.join(".zshrc")], &[]).status.success());
-    let sync = |input: &str| f.run_with_input(&["sync", "--home", home.to_str().unwrap()], input);
-
-    let declined = sync("n\n");
-    assert!(declined.status.success(), "{}", output(&declined));
-    assert!(
-        stdout(&declined).contains("Link .zshrc"),
-        "{}",
-        output(&declined)
-    );
-    assert!(
-        stdout(&declined).contains("Push 2 commits to origin/master? [y/N]"),
-        "{}",
-        output(&declined)
-    );
-    assert!(
-        stdout(&declined).contains("Nothing was pushed."),
-        "{}",
-        output(&declined)
-    );
-    assert_eq!(log(&origin), "Initial commit\n");
-
-    let pushed = sync("y\n");
-    assert!(pushed.status.success(), "{}", output(&pushed));
-    assert!(
-        stdout(&pushed).contains("Pushed 2 commits to origin/master."),
-        "{}",
-        output(&pushed)
-    );
-    assert!(
-        log(&origin).starts_with("Link .zshrc\n"),
-        "{}",
-        log(&origin)
-    );
-    assert!(stdout(&sync("")).contains("Nothing to push."));
-
-    let status = f.run(&[
-        "status",
-        "--home",
-        home.to_str().unwrap(),
-        "--repo",
-        live.to_str().unwrap(),
-    ]);
-    assert!(
-        stdout(&status).contains("on master, clean"),
-        "{}",
-        output(&status)
-    );
-}
-
-#[test]
-fn sync_asks_for_an_update_first_when_origin_moved_on() {
-    let f = Fixture::new();
-    let (origin, _) = start(&f);
-    let other = f.dir.path().join("other");
-    git(
-        f.dir.path(),
-        &[
-            "clone",
-            "-q",
-            origin.to_str().unwrap(),
-            other.to_str().unwrap(),
-        ],
-    );
-    write(&other.join("notes"), "x\n");
-    git(&other, &["add", "notes"]);
-    git(&other, &["commit", "-qm", "from another Mac"]);
-    git(&other, &["push", "-q", "origin", "master"]);
-    let home = f.home();
-    write(&home.join(".zshrc"), "export A=1\n");
-    assert!(link(&f, &[&home.join(".zshrc")], &[]).status.success());
-    let out = f.run_with_input(&["sync", "--home", home.to_str().unwrap()], "y\n");
-    assert_eq!(out.status.code(), Some(1), "{}", output(&out));
-    assert!(
-        stderr(&out).contains("run: dotfiles update"),
-        "{}",
-        output(&out)
     );
 }
 

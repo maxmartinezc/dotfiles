@@ -56,7 +56,8 @@ impl Git {
     /// Each uncommitted change, read with `-z` so paths are never quoted.
     #[must_use]
     pub fn changes(&self) -> Vec<Change> {
-        let out = git(&self.repo, &["status", "--porcelain", "-z"]).unwrap_or_default();
+        let args = ["status", "--porcelain", "-z", "--untracked-files=all"];
+        let out = git(&self.repo, &args).unwrap_or_default();
         let mut fields = out.split('\0').filter(|f| !f.is_empty());
         let mut list = Vec::new();
         while let Some(entry) = fields.next() {
@@ -127,6 +128,15 @@ impl Git {
             }
         }
         out
+    }
+
+    /// Stages every change and commits it with `message`.
+    ///
+    /// # Errors
+    /// Git's message.
+    pub fn commit_all(&self, message: &str) -> Result<(), String> {
+        git(&self.repo, &["add", "--all"])?;
+        git(&self.repo, &["commit", "--quiet", "-m", message]).map(|_| ())
     }
 
     /// Unstages `paths`, after a commit that did not happen.

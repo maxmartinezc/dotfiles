@@ -24,6 +24,7 @@ pub use init::LiveCheckout;
 pub use install::Options as InstallOptions;
 pub use links::Applied;
 pub use steps::{StepEvent, StepsReport};
+pub use sync::Plan as SyncPlan;
 pub use update::{Pull, Pulled};
 pub use watcher::{AgentAction, WatcherChange, WatcherReport};
 

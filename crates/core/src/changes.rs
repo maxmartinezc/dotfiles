@@ -47,6 +47,16 @@ impl Change {
     }
 }
 
+/// The suggested commit message for `changes`: the paths, up to three.
+#[must_use]
+pub fn commit_message(changes: &[Change]) -> String {
+    let names: Vec<&str> = changes.iter().take(3).map(|c| c.path.as_str()).collect();
+    match changes.len() {
+        0..=3 => format!("Update {}", names.join(", ")),
+        n => format!("Update {} and {} more", names.join(", "), n - 3),
+    }
+}
+
 /// Where the absolute `path` lives in the repository: a path inside the
 /// repository as it is, or a linked path under home through its `[[link]]`.
 /// The empty string stands for the whole repository; `None` when neither.
@@ -93,6 +103,18 @@ mod tests {
         assert_eq!(kind("A "), ChangeKind::New);
         assert_eq!(kind(" D"), ChangeKind::Deleted);
         assert_eq!(kind("R "), ChangeKind::Renamed);
+    }
+
+    #[test]
+    fn suggests_a_message() {
+        let some = |n: usize| -> Vec<Change> {
+            (0..n)
+                .map(|i| Change::new(" M", &format!("f{i}")))
+                .collect()
+        };
+        assert_eq!(commit_message(&some(1)), "Update f0");
+        assert_eq!(commit_message(&some(3)), "Update f0, f1, f2");
+        assert_eq!(commit_message(&some(5)), "Update f0, f1, f2 and 2 more");
     }
 
     #[test]

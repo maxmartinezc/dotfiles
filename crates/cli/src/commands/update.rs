@@ -46,7 +46,13 @@ pub fn update(ctx: &Ctx<'_>, all_steps: bool, out: &mut Outcome) -> Result<(), E
     )
 }
 
-fn pull(ctx: &Ctx<'_>) -> Result<Pulled, Error> {
+/// Fetches and brings in the default branch: fast-forward, or a merge that
+/// is undone on a conflict.
+///
+/// # Errors
+/// A refusal (development copy, not a repository, uncommitted changes) or a
+/// failed fetch or merge (aborted).
+pub(super) fn pull(ctx: &Ctx<'_>) -> Result<Pulled, Error> {
     require_live(ctx, "update")?;
     let repo = ctx.place.repo.clone();
     let git = ctx.git();

@@ -29,7 +29,8 @@ Starting from nothing:
 4. Optionally edit `dotfiles.toml` by hand for tools, setup steps, and reminders
    ([reference](docs/manifest.md)), then commit. To install your Homebrew packages on
    every Mac, see [Your Homebrew packages](#your-homebrew-packages).
-5. `dotfiles sync` lists the commits only this Mac has and pushes them after you answer `y`.
+5. `dotfiles sync` shares your work: it commits this Mac's changes, brings in what your other
+   Macs pushed, and pushes, after one `y` (see [Syncing](#syncing)).
 
 To stop managing a file, `dotfiles unlink ~/.zshrc` does the reverse of `link`: it moves the
 file back over its link, removes its `[[link]]` entry, and commits. It refuses while a step
@@ -47,8 +48,23 @@ after `update`; delete it there by hand.
    links everything, runs your setup steps, and installs the watcher.
 4. `dotfiles status` lists what is left to do by hand (your `[[todo]]` entries).
 
-From then on, `dotfiles sync` shares this Mac's changes and `dotfiles update` brings in the
-others'.
+From then on, `dotfiles sync` keeps it in step with your other Macs.
+
+## Syncing
+
+`dotfiles sync` does the whole round in one go:
+
+1. Lists what it will do: the uncommitted changes to commit, the commits your other Macs
+   pushed to bring in, and what it will push. Nothing happens until you answer `y`.
+2. Commits every change. It suggests a message from the changed paths: press Enter to use
+   it, or type your own. It refuses, before doing anything, if a change holds something
+   that looks like a secret.
+3. Brings in the other Macs' commits and installs them (new links, setup steps), like
+   `dotfiles update`. If they conflict with your changes, it undoes the merge and stops;
+   your commit stays on this Mac and nothing is pushed.
+4. Pushes.
+
+`dotfiles update` only brings in, and refuses while there are uncommitted changes.
 
 ## Your Homebrew packages
 
@@ -66,7 +82,7 @@ kind = "brew-bundle"
 file = "Brewfile"
 ```
 
-Commit both and run `dotfiles sync`. On each Mac, `install` runs `brew bundle` for any
+Run `dotfiles sync` to commit and share both. On each Mac, `install` runs `brew bundle` for any
 missing package and never upgrades. After installing something new, run the dump again
 with `--force` to refresh the file.
 
@@ -77,7 +93,7 @@ with `--force` to refresh the file.
 | `init URL`               | clone your repository into `~/.dotfiles` (the live checkout), then `install` |
 | `link PATH...`           | move files from home into the repository, link them back, and commit         |
 | `unlink PATH...`         | move linked files back into home, drop their entries, and commit             |
-| `sync`                   | list this Mac's unpushed commits and push them once you confirm              |
+| `sync`                   | commit this Mac's changes, bring in the others', push; after one `y`         |
 | `install`                | link every `[[link]]`, run the `[[step]]` entries, install the watcher       |
 | `update`                 | pull the default branch into the live checkout, then install                 |
 | `status`                 | what is set up on this Mac, its uncommitted changes, and what is left to do  |
@@ -101,9 +117,9 @@ runs only there; any other clone is a development copy where a dry run, `status`
 `check` work but nothing live changes. The live checkout stays on the default branch. Edits
 that apps make show up as uncommitted changes (the watcher tells you). `dotfiles status`
 lists them and `dotfiles diff` shows them, all or for one path such as
-`dotfiles diff ~/.claude/settings.json`; commit the ones to keep, discard the rest, and
-`dotfiles sync` to share them. Nothing is pushed without your
-confirmation. `dotfiles update` brings in what your other Macs pushed: it refuses if the
+`dotfiles diff ~/.claude/settings.json`. `dotfiles sync` commits and shares them (discard
+what you do not want first, with `git -C ~/.dotfiles checkout -- PATH`). Nothing is
+committed or pushed without your confirmation. `dotfiles update` brings in what your other Macs pushed: it refuses if the
 live checkout has uncommitted changes (and says how to keep or discard them), fetches,
 fast-forwards or merges the default branch, and installs.
 

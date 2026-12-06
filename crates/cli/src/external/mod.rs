@@ -77,6 +77,8 @@ pub trait Notifier {
 pub trait Prompt {
     /// Asks `question` and returns true only for a yes.
     fn confirm(&self, question: &str) -> bool;
+    /// Asks `question` and returns the answer, trimmed (empty when none).
+    fn ask(&self, question: &str) -> String;
 }
 
 /// The outside programs, chosen by `main`.

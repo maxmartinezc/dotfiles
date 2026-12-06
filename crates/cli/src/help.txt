@@ -9,7 +9,8 @@ Commands:
   link PATH...   Move files or folders from your home folder into the repository at the same
                  path, link them back, add their [[link]] entries, and commit. Refuses secrets
   unlink PATH... The reverse: move linked files back into home, remove their entries, commit
-  sync           List the commits only this Mac has, and push them once you answer y
+  sync           Commit this Mac's changes, bring in what your other Macs pushed (and install
+                 it), and push; all after one y
   install        Link the dotfiles, run the setup steps, and set up the watcher
   update         Pull the default branch into the live checkout, then install. Setup steps run
                  only when the pulled commits changed the files they watch
@@ -39,8 +40,8 @@ For testing:
 Live checkout: a real install, update, link, unlink, sync, or watch change must run on ~/.dotfiles,
 a clone of your dotfiles repository. Any other clone is a development copy: a dry run,
 status, and check work there, but never change your live files. Changes that apps make to
-linked files show up as uncommitted changes; commit what you want to keep and run sync.
-Nothing is pushed without your confirmation.
+linked files show up as uncommitted changes; sync commits and shares them. Nothing is
+committed or pushed without your confirmation.
 
 A plain install is safe to run again. It:
   1. stops if a required tool, or a command a setup step needs, is missing

@@ -1,3 +1,12 @@
+## 0.1.3 (2026-12-07)
+
+### Fixes
+
+#### Document how to see a release before upgrading
+
+The README's Installing section now shows how to read the latest release's notes
+(`gh release view`) before running the install script again.
+
 ## 0.1.2 (2026-12-07)
 
 ### Fixes

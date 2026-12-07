@@ -6,22 +6,21 @@ described by a [`dotfiles.toml`](docs/manifest.md) at its root.
 
 ## Installing
 
-Each release has a ready-to-run binary for both Apple Silicon and Intel Macs. The repository is
-private, so log in to GitHub first, then run the install script:
+Each release has a ready-to-run binary for both Apple Silicon and Intel Macs. Install it with:
 
 ```sh
-brew install gh && gh auth login
-gh api repos/maxmartinezc/dotfiles/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
+curl -fsSL https://raw.githubusercontent.com/maxmartinezc/dotfiles/master/install.sh | sh
 ```
 
 It downloads the latest release, checks its checksum, and puts `dotfiles` in
-`~/.local/bin` (make sure that is on your `PATH`). Run it again to upgrade. Without `gh`, set
-`GITHUB_TOKEN` to a token that can read the repository instead. `DOTFILES_VERSION=v0.1.1`
-installs a given release, and `DOTFILES_BIN_DIR` another folder.
+`~/.local/bin` (make sure that is on your `PATH`). Run it again to upgrade.
+`DOTFILES_VERSION=v0.1.3` installs a given release, and `DOTFILES_BIN_DIR` another folder,
+for example: `curl -fsSL …/install.sh | DOTFILES_VERSION=v0.1.3 sh`.
 
 `dotfiles version` shows the version you have; [CHANGELOG.md](CHANGELOG.md) lists what each
-release changed. To see what the latest release brings before upgrading:
-`gh release view --repo maxmartinezc/dotfiles`.
+release changed, and the
+[releases page](https://github.com/maxmartinezc/dotfiles/releases) what the latest one brings
+before upgrading.
 
 To build from source instead: `cargo install --path crates/cli --root ~/.local` in a clone.
 

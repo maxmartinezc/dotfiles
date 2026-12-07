@@ -16,8 +16,11 @@ gh api repos/maxmartinezc/dotfiles/contents/install.sh -H "Accept: application/v
 
 It downloads the latest release, checks its checksum, and puts `dotfiles` in
 `~/.local/bin` (make sure that is on your `PATH`). Run it again to upgrade. Without `gh`, set
-`GITHUB_TOKEN` to a token that can read the repository instead. `DOTFILES_VERSION=v0.2.0`
+`GITHUB_TOKEN` to a token that can read the repository instead. `DOTFILES_VERSION=v0.1.1`
 installs a given release, and `DOTFILES_BIN_DIR` another folder.
+
+`dotfiles version` shows the version you have; [CHANGELOG.md](CHANGELOG.md) lists what each
+release changed.
 
 To build from source instead: `cargo install --path crates/cli --root ~/.local` in a clone.
 
@@ -204,8 +207,7 @@ Releases are driven by [Knope](https://knope.tech) and change files:
    `chore: prepare release` pull request, which bumps the version and writes `CHANGELOG.md`.
 3. Merging that pull request runs the *Release* workflow: it builds one universal macOS
    binary (on Linux, with `cargo-zigbuild`) and publishes it, with its checksum, as the
-   GitHub release of the new version. If a run fails, fix it and use "Run workflow" on
-   *Release* in the Actions tab: it publishes the version on `master` if it has no release.
+   GitHub release of the new version.
 
 The workflows use the built-in `GITHUB_TOKEN`; the repository needs "Allow GitHub Actions to
 create and approve pull requests" under Settings, Actions, General.

@@ -1,22 +1,27 @@
-# Merging the release pull request builds the macOS binaries and publishes
-# them, with checksums, as the GitHub release of the new version.
+# Merging the release pull request builds the macOS binary and publishes it,
+# with its checksum, as the GitHub release of the new version. "Run workflow"
+# (Actions tab) publishes the version on master if it has no release yet.
+#
+# The binary is built on Linux with cargo-zigbuild: Zig's linker writes macOS
+# executables without Apple's SDK, which is enough because dotfiles links only
+# libSystem. One universal binary runs on Intel and Apple Silicon Macs.
 name: Release
 
 on:
   pull_request:
     types: [closed]
     branches: [master]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   build:
-    if: github.head_ref == 'release' && github.event.pull_request.merged == true
-    runs-on: macos-latest
-    strategy:
-      matrix:
-        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.head_ref == 'release' && github.event.pull_request.merged == true)
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
@@ -24,17 +29,20 @@ jobs:
       # The workspace rust-version, so a new Rust release cannot break CI.
       - uses: dtolnay/rust-toolchain@1.99
         with:
-          targets: ${{ matrix.target }}
-      - run: cargo build --release --locked --target ${{ matrix.target }} -p dotfiles
+          targets: x86_64-apple-darwin, aarch64-apple-darwin
+      - name: Install cargo-zigbuild (with Zig)
+        run: pip install cargo-zigbuild
+      - run: cargo zigbuild --release --locked --target universal2-apple-darwin -p dotfiles
       - name: Archive and checksum
         run: |
           mkdir -p artifacts
-          name="dotfiles-${{ matrix.target }}.tar.gz"
-          tar -czf "artifacts/$name" -C "target/${{ matrix.target }}/release" dotfiles
-          (cd artifacts && shasum -a 256 "$name" > "$name.sha256")
+          name="dotfiles-universal-apple-darwin.tar.gz"
+          tar -czf "artifacts/$name" -C target/universal2-apple-darwin/release dotfiles
+          (cd artifacts && sha256sum "$name" > "$name.sha256")
+          file target/universal2-apple-darwin/release/dotfiles
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: dotfiles-${{ matrix.target }}
+          name: dotfiles
           path: artifacts/*
 
   release:

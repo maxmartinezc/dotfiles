@@ -6,7 +6,7 @@ described by a [`dotfiles.toml`](docs/manifest.md) at its root.
 
 ## Installing
 
-Each release has ready-to-run binaries for Apple Silicon and Intel Macs. The repository is
+Each release has a ready-to-run binary for both Apple Silicon and Intel Macs. The repository is
 private, so log in to GitHub first, then run the install script:
 
 ```sh
@@ -14,7 +14,7 @@ brew install gh && gh auth login
 gh api repos/maxmartinezc/dotfiles/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
 ```
 
-It downloads the latest release for your Mac, checks its checksum, and puts `dotfiles` in
+It downloads the latest release, checks its checksum, and puts `dotfiles` in
 `~/.local/bin` (make sure that is on your `PATH`). Run it again to upgrade. Without `gh`, set
 `GITHUB_TOKEN` to a token that can read the repository instead. `DOTFILES_VERSION=v0.2.0`
 installs a given release, and `DOTFILES_BIN_DIR` another folder.
@@ -202,8 +202,10 @@ Releases are driven by [Knope](https://knope.tech) and change files:
    `patch` for fixes, `minor` for new features, `major` for changes that break something.
 2. Once it is merged into `master`, the *Prepare release* workflow opens (or updates) the
    `chore: prepare release` pull request, which bumps the version and writes `CHANGELOG.md`.
-3. Merging that pull request runs the *Release* workflow: it builds both macOS binaries and
-   publishes them, with checksums, as the GitHub release of the new version.
+3. Merging that pull request runs the *Release* workflow: it builds one universal macOS
+   binary (on Linux, with `cargo-zigbuild`) and publishes it, with its checksum, as the
+   GitHub release of the new version. If a run fails, fix it and use "Run workflow" on
+   *Release* in the Actions tab: it publishes the version on `master` if it has no release.
 
 The workflows use the built-in `GITHUB_TOKEN`; the repository needs "Allow GitHub Actions to
 create and approve pull requests" under Settings, Actions, General.

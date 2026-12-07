@@ -1,6 +1,6 @@
 # Merging the release pull request builds the macOS binary and publishes it,
-# with its checksum, as the GitHub release of the new version. "Run workflow"
-# (Actions tab) publishes the version on master if it has no release yet.
+# with its checksum, as the GitHub release of the new version. Releases come
+# only from that pull request: there is no manual run.
 #
 # The binary is built on Linux with cargo-zigbuild: Zig's linker writes macOS
 # executables without Apple's SDK, which is enough because dotfiles links only
@@ -11,16 +11,13 @@ on:
   pull_request:
     types: [closed]
     branches: [master]
-  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   build:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.head_ref == 'release' && github.event.pull_request.merged == true)
+    if: github.head_ref == 'release' && github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

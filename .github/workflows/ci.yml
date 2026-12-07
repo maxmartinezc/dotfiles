@@ -1,4 +1,7 @@
 # The checks AGENTS.md asks for, on every pull request and push to master.
+# Linux: the code is Unix-generic, and the macOS-only programs (launchctl,
+# osascript, Homebrew) are faked in the tests; macOS runners queue longer and
+# cost ten times the minutes. The release binaries are built on macOS.
 name: CI
 
 on:
@@ -11,7 +14,7 @@ permissions:
 
 jobs:
   check:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable

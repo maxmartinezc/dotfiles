@@ -4,11 +4,22 @@ A single binary that links a dotfiles repository into your macOS home folder and
 set up. This repository holds only the tool: your settings live in your own repository,
 described by a [`dotfiles.toml`](docs/manifest.md) at its root.
 
+## Installing
+
+Each release has ready-to-run binaries for Apple Silicon and Intel Macs. The repository is
+private, so log in to GitHub first, then run the install script:
+
 ```sh
-cargo install --git https://github.com/maxmartinezc/dotfiles dotfiles
+brew install gh && gh auth login
+gh api repos/maxmartinezc/dotfiles/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
 ```
 
-`cargo install` puts the binary in `~/.cargo/bin`; make sure that is on your `PATH`.
+It downloads the latest release for your Mac, checks its checksum, and puts `dotfiles` in
+`~/.local/bin` (make sure that is on your `PATH`). Run it again to upgrade. Without `gh`, set
+`GITHUB_TOKEN` to a token that can read the repository instead. `DOTFILES_VERSION=v0.2.0`
+installs a given release, and `DOTFILES_BIN_DIR` another folder.
+
+To build from source instead: `cargo install --path crates/cli --root ~/.local` in a clone.
 
 ## Getting started
 
@@ -41,7 +52,7 @@ Your repository is all a new (or wiped) Mac needs:
 
 1. Install what your `[[tool]]` entries expect but no step installs, such as apps with
    their own installers. `install` stops with your hint if a required one is missing.
-2. Install Rust (`brew install rust`) and `dotfiles` (see the top of this page).
+2. Install `dotfiles` (see [Installing](#installing)).
 3. `dotfiles init https://github.com/<you>/my-dotfiles`: it downloads it into `~/.dotfiles`,
    links everything, runs your setup steps, and installs the watcher.
 4. `dotfiles status` lists what is left to do by hand (your `[[todo]]` entries).
@@ -171,4 +182,28 @@ the I/O. `AGENTS.md` has the rules and how they are enforced.
 - `docs/manifest.md`: the `dotfiles.toml` reference.
 
 Develop with `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
-and `cargo test --workspace`.
+and `cargo test --workspace`; CI runs the same on every pull request.
+
+## Releasing
+
+Releases are driven by [Knope](https://knope.tech) and change files:
+
+1. A pull request with a change users notice adds a file under `.changeset/` (with Knope
+   installed, `knope document-change` writes it):
+
+   ```md
+   ---
+   default: minor
+   ---
+
+   # Short summary for the changelog
+   ```
+
+   `patch` for fixes, `minor` for new features, `major` for changes that break something.
+2. Once it is merged into `master`, the *Prepare release* workflow opens (or updates) the
+   `chore: prepare release` pull request, which bumps the version and writes `CHANGELOG.md`.
+3. Merging that pull request runs the *Release* workflow: it builds both macOS binaries and
+   publishes them, with checksums, as the GitHub release of the new version.
+
+The workflows use the built-in `GITHUB_TOKEN`; the repository needs "Allow GitHub Actions to
+create and approve pull requests" under Settings, Actions, General.

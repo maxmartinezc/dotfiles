@@ -71,6 +71,10 @@ For behaviour changes, also run the binary against the config repository: `dotfi
 `install --dry-run`, and an `install --home DIR` run plus a repeat run on a scratch home.
 Use the host Rust (Homebrew). Do not install or remove toolchains without asking.
 
+A change users notice adds a change file under `.changeset/` (`default: patch`, `minor`,
+or `major`, then a `# summary`); see "Releasing" in the README. CI and the release
+workflows live in `.github/workflows/`, the release settings in `knope.toml`.
+
 ## Safety
 
 - Never run a real `install`, `update`, `init`, `link`, `unlink`, `sync`, `discard`, or watcher change on the owner's home, and

@@ -15,12 +15,8 @@ say() { printf '%s\n' "$*"; }
 fail() { say "install.sh: $*" >&2; exit 1; }
 
 [ "$(uname -s)" = Darwin ] || fail "dotfiles runs on macOS only"
-case "$(uname -m)" in
-    arm64 | aarch64) target=aarch64-apple-darwin ;;
-    x86_64) target=x86_64-apple-darwin ;;
-    *) fail "no build for $(uname -m)" ;;
-esac
-archive="dotfiles-$target.tar.gz"
+# One universal binary: it runs on Intel and Apple Silicon Macs.
+archive="dotfiles-universal-apple-darwin.tar.gz"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -42,9 +38,15 @@ with_token() {
         curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
             -H "Accept: application/vnd.github+json" "$api" -o "$work/release.json" ||
         fail "could not read the release from $repo (check GITHUB_TOKEN)"
-    # The asset's API URL is the "url" line just before its "name" line.
-    url="$(tr -d '\r' < "$work/release.json" | grep -E '"(url|name)":' |
-        grep -B1 "\"name\": *\"$1\"" | sed -n 's/.*"url": *"\([^"]*\)".*/\1/p' | head -n 1)"
+    # The asset's API URL, read with macOS's plutil, which understands JSON.
+    url="" i=0
+    while name="$(plutil -extract "assets.$i.name" raw -o - "$work/release.json" 2> /dev/null)"; do
+        if [ "$name" = "$1" ]; then
+            url="$(plutil -extract "assets.$i.url" raw -o - "$work/release.json")"
+            break
+        fi
+        i=$((i + 1))
+    done
     [ -n "$url" ] || fail "the release has no $1"
     curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
         -H "Accept: application/octet-stream" "$url" -o "$work/$1"

@@ -49,7 +49,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   build:
-    if: contains(github.event.head_commit.message, 'chore: prepare release')
+    if: "contains(github.event.head_commit.message, 'chore: prepare release')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

@@ -31,3 +31,6 @@ jobs:
       - run: cargo test --workspace
       - name: The install script is valid sh
         run: sh -n install.sh
+      # A broken workflow file would otherwise only fail after the merge.
+      - name: The workflow files are valid YAML
+        run: for f in .github/workflows/*.yml; do ruby -ryaml -e 'YAML.load_file(ARGV[0])' "$f"; done

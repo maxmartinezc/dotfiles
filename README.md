@@ -203,11 +203,16 @@ Releases are driven by [Knope](https://knope.tech) and change files:
    ```
 
    `patch` for fixes, `minor` for new features, `major` for changes that break something.
-2. Once it is merged into `master`, the *Prepare release* workflow opens (or updates) the
+2. Once it is merged into `master`, the *Release* workflow opens (or updates) the
    `chore: prepare release` pull request, which bumps the version and writes `CHANGELOG.md`.
-3. Merging that pull request runs the *Release* workflow: it builds one universal macOS
-   binary (on Linux, with `cargo-zigbuild`) and publishes it, with its checksum, as the
-   GitHub release of the new version.
+3. Merging that pull request runs *Release* again, which this time builds one universal
+   macOS binary (on Linux, with `cargo-zigbuild`) and publishes it, with its checksum, as
+   the GitHub release of the new version.
+
+*Release* runs once per merge into `master` and does one of the two. CI checks every pull
+request except the release one: its commit says `[skip ci]`, since it only bumps the version
+of code that already passed. Merge the release pull request with "Create a merge commit":
+a squash merge would carry `[skip ci]` into `master` and skip the release itself.
 
 The workflows use the built-in `GITHUB_TOKEN`; the repository needs "Allow GitHub Actions to
 create and approve pull requests" under Settings, Actions, General.

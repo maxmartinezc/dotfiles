@@ -1,6 +1,11 @@
-# Merging the release pull request builds the macOS binary and publishes it,
-# with its checksum, as the GitHub release of the new version. Releases come
-# only from that pull request: there is no manual run.
+# One run per merge into master:
+# - a merged release pull request ("chore: prepare release" in the merge
+#   commit) builds the macOS binary and publishes it, with its checksum, as the
+#   GitHub release of the new version;
+# - any other merge opens or updates the release pull request from the
+#   .changeset files (nothing happens when there are none).
+# Needs "Allow GitHub Actions to create and approve pull requests" (Settings,
+# Actions, General).
 #
 # The binary is built on Linux with cargo-zigbuild: Zig's linker writes macOS
 # executables without Apple's SDK, which is enough because dotfiles links only
@@ -8,21 +13,46 @@
 name: Release
 
 on:
-  pull_request:
-    types: [closed]
+  push:
     branches: [master]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
-  build:
-    if: github.head_ref == 'release' && github.event.pull_request.merged == true
+  prepare:
+    if: "!contains(github.event.head_commit.message, 'chore: prepare release')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: master
+          fetch-depth: 0
+      - name: Configure Git
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - uses: knope-dev/action@v2.1.2
+        with:
+          version: 0.24.0
+      - name: Open or update the release pull request
+        run: |
+          if ls .changeset/*.md > /dev/null 2>&1; then
+            knope prepare-release --verbose
+          else
+            echo "No changesets: nothing to release."
+          fi
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build:
+    if: contains(github.event.head_commit.message, 'chore: prepare release')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
       # The workspace rust-version, so a new Rust release cannot break CI.
       - uses: dtolnay/rust-toolchain@1.99
         with:
@@ -42,13 +72,12 @@ jobs:
           name: dotfiles
           path: artifacts/*
 
-  release:
+  publish:
     needs: [build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: master
           fetch-depth: 0
       - uses: actions/download-artifact@v8.0.2
         with:

@@ -70,6 +70,9 @@ cargo test --workspace
 For behaviour changes, also run the binary against the config repository: `dotfiles check`,
 `install --dry-run`, and an `install --home DIR` run plus a repeat run on a scratch home.
 Use the host Rust (Homebrew). Do not install or remove toolchains without asking.
+CI pins the same Rust as `rust-version` in `Cargo.toml` (`dtolnay/rust-toolchain@1.99` in
+`.github/workflows/`); when the host Rust moves on, bump both together and fix the new
+lints in that change.
 
 A change users notice adds a change file under `.changeset/` (`default: patch`, `minor`,
 or `major`, then a `# summary`); see "Releasing" in the README. CI and the release

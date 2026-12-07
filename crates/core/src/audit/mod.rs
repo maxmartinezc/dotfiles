@@ -40,15 +40,15 @@ pub fn audit(
     }
     findings.extend(secrets::sensitive_names(files));
     findings.extend(secrets::tokens(files));
-    let allowed: Vec<&str> = manifest
-        .map(|m| {
-            m.check
-                .allow_machine_paths
-                .iter()
-                .map(|a| a.path.as_str())
-                .collect()
-        })
-        .unwrap_or_default();
+    let allowed: Vec<&str> = match manifest {
+        Ok(m) => m
+            .check
+            .allow_machine_paths
+            .iter()
+            .map(|a| a.path.as_str())
+            .collect(),
+        Err(_) => Vec::new(),
+    };
     findings.extend(secrets::machine_paths(files, &allowed));
     if let Ok(m) = manifest {
         if m.check.require_readmes {

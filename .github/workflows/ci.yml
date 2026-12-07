@@ -1,13 +1,13 @@
-# The checks AGENTS.md asks for, on every pull request and push to master.
+# The checks AGENTS.md asks for, on every pull request.
 # Linux: the code is Unix-generic, and the macOS-only programs (launchctl,
 # osascript, Homebrew) are faked in the tests; macOS runners queue longer and
 # cost ten times the minutes. The release binaries are built on macOS.
 name: CI
 
+# Pull requests only: a branch must be healthy before it is merged, so
+# master is not checked again after the merge.
 on:
   pull_request:
-  push:
-    branches: [master]
 
 permissions:
   contents: read
@@ -17,7 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
+      # The workspace rust-version, so a new Rust release cannot break CI.
+      - uses: dtolnay/rust-toolchain@1.99
         with:
           components: rustfmt, clippy
       - name: Git identity for the tests' scratch repositories

@@ -20,7 +20,8 @@ It downloads the latest release, checks its checksum, and puts `dotfiles` in
 installs a given release, and `DOTFILES_BIN_DIR` another folder.
 
 `dotfiles version` shows the version you have; [CHANGELOG.md](CHANGELOG.md) lists what each
-release changed.
+release changed. To see what the latest release brings before upgrading:
+`gh release view --repo maxmartinezc/dotfiles`.
 
 To build from source instead: `cargo install --path crates/cli --root ~/.local` in a clone.
 

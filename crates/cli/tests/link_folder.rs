@@ -56,8 +56,8 @@ fn the_dry_run_says_which_copy_a_folder_keeps() {
     assert!(dry.status.success(), "{}", output(&dry));
     assert!(
         stdout(&dry).contains(
-            "Takes in ~/.app/prefs.json: it was replaced by a regular file that differs: \
-             yours is kept, the repository's older copy goes to the backup"
+            "  prefs.json  changed by an app: your version is kept, the repository's older one \
+             goes to the backup"
         ),
         "{}",
         output(&dry)
@@ -79,7 +79,9 @@ fn a_folder_takes_in_a_file_an_app_replaced_keeping_the_newer_one() {
     );
     assert_eq!(backed_up(&f, ".app/prefs.json"), "a\n");
     assert!(
-        stdout(&out).contains("Kept your ~/.app/prefs.json; the repository's older copy is in "),
+        stdout(&out).contains(
+            "  Kept your prefs.json (changed by an app); the repository's older one is in "
+        ),
         "{}",
         output(&out)
     );

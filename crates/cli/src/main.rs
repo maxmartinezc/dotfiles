@@ -52,9 +52,17 @@ fn dispatch(argv: &[String], out: &mut Outcome) {
         _ => {}
     }
     let args = absolute_paths(args);
+    let heading = present::heading::heading(&args);
+    if let Some(h) = &heading {
+        out.say("");
+        out.say(h.clone());
+    }
     match place(&args) {
         Ok(place) => with_ctx(place, |ctx| commands::run(&args, ctx, out)),
         Err(e) => out.append(Outcome::usage(&e)),
+    }
+    if heading.is_some() {
+        out.say("");
     }
 }
 

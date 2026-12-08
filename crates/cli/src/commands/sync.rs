@@ -60,7 +60,7 @@ pub fn sync(ctx: &Ctx<'_>, out: &mut Outcome) -> Result<(), Error> {
         )?;
     }
     push(ctx)?;
-    out.append(present::done(&plan.remote));
+    out.append(present::done(&plan));
     Ok(())
 }
 

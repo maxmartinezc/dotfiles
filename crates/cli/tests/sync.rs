@@ -79,7 +79,12 @@ fn sync_commits_brings_in_and_pushes_after_one_yes() {
         text.contains("Describe the change [Update .zshrc]:"),
         "{text}"
     );
-    assert!(text.contains("my-dotfiles is up to date."), "{text}");
+    assert!(text.starts_with("\n── Sync ──"), "{text}");
+    assert!(
+        text.contains("Saved 1 change to my-dotfiles.\nmy-dotfiles is up to date.\n"),
+        "{text}"
+    );
+    assert!(text.ends_with("up to date.\n\n"), "{text}");
     assert!(log(&origin).contains("Update .zshrc\n"), "{}", log(&origin));
     assert_eq!(
         fs::read_to_string(live.join("notes")).unwrap(),

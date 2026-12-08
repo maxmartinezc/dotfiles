@@ -55,9 +55,9 @@ pub fn link(
         out.append(present::would_link(&previews));
         return Ok(());
     }
-    let planned: Vec<Adoption> = previews.into_iter().map(|p| p.adoption).collect();
+    let planned: Vec<Adoption> = previews.iter().map(|p| p.adoption.clone()).collect();
     let kept = adopt_all(ctx, &planned).map_err(Error::AdoptFailed)?;
-    out.append(present::added(&planned, &kept));
+    out.append(present::added(&previews, &kept));
     out.append(present::to_save(&ctx.remote()));
     Ok(())
 }

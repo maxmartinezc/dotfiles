@@ -39,14 +39,14 @@ pub fn event(event: &StepEvent) -> Outcome {
     out
 }
 
-/// The steps skipped after an update because their files did not change.
+/// The steps skipped after `sync` brought something in, because their files did not change.
 #[must_use]
 pub fn unchanged(report: &StepsReport) -> Outcome {
     if report.unchanged.is_empty() {
         return Outcome::default();
     }
     Outcome::lines(vec![format!(
-        "Unchanged since the last update, skipped: {} (run them all with: {PROGRAM} update --deps)",
+        "Unchanged by what came in, skipped: {} (run them all with: {PROGRAM} repair)",
         report.unchanged.join(", ")
     )])
 }

@@ -17,7 +17,7 @@ source = "shell/zshrc"   # file or folder in the repository
 target = ".zshrc"        # path under $HOME; each target may appear once
 ```
 
-`install` makes `~/<target>` a symbolic link to `<repo>/<source>`. Anything else at the
+`repair` makes `~/<target>` a symbolic link to `<repo>/<source>`. Anything else at the
 target is moved to `~/.dotfiles-backup/<time>-<pid>/` first. A link that already points
 into a dotfiles checkout (any folder holding `dotfiles.toml`, or the older `dotfiles.sh`
 plus `links.txt`) is repointed without a backup. Links later removed from the manifest are
@@ -34,7 +34,7 @@ required = true          # default false
 hint = "install Herdr first"
 ```
 
-A missing required tool stops a real install. A missing optional one is reported. Both
+A missing required tool stops a real `init` or `repair`. A missing optional one is reported. Both
 appear in `status`.
 
 ## `[[step]]`: setup steps, run after linking
@@ -47,12 +47,12 @@ if an unrelated step failed. Common keys:
 | `name`     | unique, shown in output and `status`                                       |
 | `kind`     | `brew-bundle`, `script`, or `npm-global`                                   |
 | `needs`    | earlier steps; if one failed, this step is skipped                         |
-| `requires` | extra commands that must be on PATH before a real install starts           |
-| `watch`    | repository paths; after `update`, the step runs only if these changed      |
+| `requires` | extra commands that must be on PATH before a real repair starts            |
+| `watch`    | repository paths; after `sync` brings changes in, it runs only if these changed |
 
-`dotfiles install` always runs every step; `dotfiles update` runs a step only when the
-changes brought in touched a path it watches (`--deps` runs them all). A step with an empty
-`watch` runs on `install` only.
+`dotfiles init` and `dotfiles repair` always run every step; `dotfiles sync` runs a step only
+when the changes it brought in touched a path it watches (`repair` runs them all). A step
+with an empty `watch` runs on `init` and `repair` only.
 
 ### `kind = "brew-bundle"`
 
@@ -122,7 +122,7 @@ message = "keep one hook"
 ```
 
 Never allowlist a secret: remove it instead. Limits are also printed as warnings by
-`install`.
+`repair`.
 
 ## `[[todo]]`: things only a person can do
 

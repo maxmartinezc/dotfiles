@@ -1,4 +1,5 @@
-//! `dotfiles install`: link everything, run the setup steps, set up the watcher.
+//! `dotfiles repair`: make this Mac match the repository: link everything, run
+//! the setup steps, set up the watcher. `init` and `sync` run it too.
 
 use dotfiles_core::audit;
 use dotfiles_core::link_plan::LinkPlan;
@@ -11,19 +12,19 @@ use super::{Ctx, links, require_live, status, steps, watcher};
 use crate::error::Error;
 use crate::outcome::{Outcome, PROGRAM};
 use crate::present::{
-    errors, install as present, status as present_status, steps as present_steps,
+    errors, repair as present, status as present_status, steps as present_steps,
     watcher as present_watcher,
 };
 use crate::system::repo;
 
-/// Install options.
+/// Repair options.
 #[derive(Debug, Clone, Default)]
 pub struct Options {
     /// Only say what would change.
     pub dry_run: bool,
     /// Turn the watcher off and remember that.
     pub no_watcher: bool,
-    /// After an update: HEAD before the pull; unchanged steps are skipped.
+    /// After `sync` brought something in: HEAD before; unchanged steps are skipped.
     pub since: Option<String>,
 }
 
@@ -37,15 +38,15 @@ impl Options {
     }
 }
 
-/// Runs the install.
+/// Runs the repair.
 ///
 /// # Errors
 /// A refusal before linking, or a linking failure (rolled back).
-pub fn install(ctx: &Ctx<'_>, opts: &Options, out: &mut Outcome) -> Result<(), Error> {
+pub fn repair(ctx: &Ctx<'_>, opts: &Options, out: &mut Outcome) -> Result<(), Error> {
     let place = &ctx.place;
     let manifest = repo::manifest(&place.repo)?;
     if !opts.dry_run {
-        require_live(ctx, "install")?;
+        require_live(ctx, "repair")?;
     }
     let plan = links::plan(&manifest, place)?;
     let found = |c: &str| ctx.ext.tools.found(c);
@@ -140,16 +141,16 @@ fn finish(
     out: &mut Outcome,
 ) -> Result<(), Error> {
     let report = status::report(ctx, manifest, facts)?;
-    out.append(present_status::report(&report));
+    out.append(present_status::report(&report, false));
     if failed.is_empty() && report.problems() == 0 {
-        out.say("Install complete.");
+        out.say("Done: this Mac matches the repository.");
         return Ok(());
     }
     if !failed.is_empty() {
         out.warn(format!("Failed steps: {}", failed.join(", ")));
     }
     out.warn(format!(
-        "Install finished with problems. Fix them and rerun: {PROGRAM} install"
+        "Finished with problems. Fix them and run again: {PROGRAM} repair"
     ));
     out.code = out.code.max(1);
     Ok(())

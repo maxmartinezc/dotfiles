@@ -1,4 +1,4 @@
-//! What `update` brought in, and what `init` downloaded.
+//! What `sync` brought in, and what `init` downloaded.
 
 use std::path::Path;
 
@@ -11,7 +11,7 @@ use super::status::count;
 
 use crate::outcome::{Outcome, PROGRAM};
 
-/// What `update` (or `sync`) brought in.
+/// What `sync` brought in.
 #[must_use]
 pub fn pulled(p: &Pulled) -> Outcome {
     let remote = &p.remote;

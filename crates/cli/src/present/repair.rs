@@ -1,4 +1,4 @@
-//! The lines of `install` before and after linking.
+//! The lines of `repair` before and after linking.
 
 use dotfiles_core::link_plan::{LinkAction, LinkPlan};
 use dotfiles_core::place::Place;
@@ -73,7 +73,7 @@ pub fn development_note(place: &Place) -> Outcome {
         return Outcome::default();
     }
     Outcome::lines(vec![format!(
-        "Note: this is a development copy ({}). A real install runs on {}.",
+        "Note: this is a development copy ({}). A real repair runs on {}.",
         place.repo.display(),
         place.live_dir().display()
     )])
@@ -91,7 +91,7 @@ pub fn applied(applied: &Applied) -> Outcome {
     }
 }
 
-/// Install's warnings about pattern limits.
+/// Repair's warnings about pattern limits.
 #[must_use]
 pub fn warnings(findings: &[dotfiles_core::audit::Finding]) -> Outcome {
     Outcome::lines(

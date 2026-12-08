@@ -1,4 +1,4 @@
-//! Pins behaviour across commands: update's merge rules, the watcher on an
+//! Pins behaviour across commands: what sync brings in, the watcher on an
 //! alternate home, status, dry runs, and usage errors.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
@@ -9,15 +9,30 @@ use std::fs;
 
 use common::{Fixture, git, output, stderr, stdout, write};
 
+/// Runs `sync` on `repo` with the alternate home, answering `y`.
+fn sync_yes(f: &Fixture, repo: &std::path::Path) -> std::process::Output {
+    let home = f.home();
+    f.run_with_input(
+        &[
+            "sync",
+            "--home",
+            home.to_str().unwrap(),
+            "--repo",
+            repo.to_str().unwrap(),
+        ],
+        "y\n",
+    )
+}
+
 #[test]
-fn update_merges_local_commits_and_aborts_on_conflict() {
+fn sync_brings_in_and_sets_up_when_nothing_here_is_unsaved() {
     let f = Fixture::new();
     let (origin, live) = f.origin_and_live();
     // A local commit on another file merges cleanly.
     write(&live.join("config/app/settings"), "x=2\n");
     git(&live, &["commit", "-qam", "local"]);
     f.push_change(&origin, "shell/zshrc", "export A=4\n");
-    let out = f.run_on(&live, &["update"]);
+    let out = sync_yes(&f, &live);
     assert!(out.status.success(), "{}", output(&out));
     assert!(
         stdout(&out).contains("Brought in 1 change from origin."),
@@ -29,41 +44,21 @@ fn update_merges_local_commits_and_aborts_on_conflict() {
         "export A=4\n"
     );
 
-    // Nothing new: up to date.
-    let again = f.run_on(&live, &["update"]);
+    // Nothing new and nothing to save.
+    let again = sync_yes(&f, &live);
     assert!(
-        stdout(&again).contains("Nothing new in origin."),
+        stdout(&again).contains("Nothing to sync: origin is up to date."),
         "{}",
         output(&again)
-    );
-
-    // A local edit of the same line conflicts: refused, merge aborted.
-    write(&live.join("shell/zshrc"), "export A=local\n");
-    git(&live, &["commit", "-qam", "local edit"]);
-    f.push_change(&origin, "shell/zshrc", "export A=5\n");
-    let conflict = f.run_on(&live, &["update"]);
-    assert_eq!(conflict.status.code(), Some(1), "{}", output(&conflict));
-    assert!(
-        stderr(&conflict).contains("changed both on this Mac and in origin"),
-        "{}",
-        output(&conflict)
-    );
-    assert!(
-        git(&live, &["status", "--porcelain"]).is_empty(),
-        "merge not aborted"
-    );
-    assert_eq!(
-        fs::read_to_string(live.join("shell/zshrc")).unwrap(),
-        "export A=local\n"
     );
 }
 
 #[test]
-fn update_refuses_a_folder_that_is_not_a_repository() {
+fn sync_refuses_a_folder_that_is_not_a_repository() {
     let f = Fixture::new();
     let plain = f.dir.path().join("plain");
     write(&plain.join("dotfiles.toml"), common::MANIFEST);
-    let out = f.run_on(&plain, &["update"]);
+    let out = f.run_on(&plain, &["sync"]);
     assert_eq!(out.status.code(), Some(1), "{}", output(&out));
     assert!(
         stderr(&out).contains("is not a dotfiles repository"),
@@ -85,7 +80,7 @@ fn watch_writes_the_agent_on_an_alternate_home_and_turns_off() {
 
     let status = f.run_home(&["watch"]);
     assert!(
-        stdout(&status).contains("no saved choice, so install uses every 1h (not installed)"),
+        stdout(&status).contains("no saved choice, so repair uses every 1h (not installed)"),
         "{}",
         output(&status)
     );
@@ -140,10 +135,10 @@ fn install_keeps_the_watcher_off_once_turned_off() {
     let plist = f
         .home()
         .join("Library/LaunchAgents/local.dotfiles.watcher.plist");
-    let out = f.run_home(&["install", "--no-watcher"]);
+    let out = f.run_home(&["repair", "--no-watcher"]);
     assert!(out.status.success(), "{}", output(&out));
     assert!(!plist.exists());
-    let again = f.run_home(&["install"]);
+    let again = f.run_home(&["repair"]);
     assert!(again.status.success(), "{}", output(&again));
     assert!(
         stdout(&again).contains("Watcher: disabled earlier"),
@@ -163,7 +158,7 @@ fn status_reports_links_before_and_after_install() {
         "{}",
         output(&before)
     );
-    assert!(f.run_home(&["install"]).status.success());
+    assert!(f.run_home(&["repair"]).status.success());
     let after = f.run_home(&["status"]);
     assert!(after.status.success(), "{}", output(&after));
     assert!(
@@ -181,7 +176,7 @@ fn status_reports_links_before_and_after_install() {
 #[test]
 fn a_dry_run_changes_nothing() {
     let f = Fixture::new();
-    let out = f.run_home(&["install", "--dry-run"]);
+    let out = f.run_home(&["repair", "--dry-run"]);
     assert!(out.status.success(), "{}", output(&out));
     assert!(
         stdout(&out).contains("Dry run: 2 to link, 0 to repoint, 0 to back up and link, 0 already linked. Nothing was changed."),
@@ -199,7 +194,9 @@ fn usage_mistakes_exit_2() {
     let f = Fixture::new();
     for args in [
         &["frob"][..],
-        &["install", "--deps"],
+        &["repair", "--deps"],
+        &["update"],
+        &["repair"],
         &["watch", "2h"],
         &["init"],
         &["--dry-run"],

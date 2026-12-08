@@ -4,17 +4,17 @@ Links a dotfiles repository into your home folder and keeps it set up. The
 repository describes what to link and set up in its dotfiles.toml.
 
 Commands:
-  init URL          Download your repository into ~/.dotfiles, then install. A repository
-                    without dotfiles.toml gets a starter one
+  init URL          Set up a new Mac: download your repository into ~/.dotfiles, then
+                    repair. A repository without dotfiles.toml gets a starter one
   link PATH...      Move files or folders from your home folder into the repository at the
                     same path, link them back, and add their [[link]] entries. Refuses secrets
   unlink PATH...    The reverse: move linked files back into home and remove their entries
-  sync              Save this Mac's changes to the repository, and bring in (and install)
-                    what is new there; all after one y
+  sync              Save this Mac's changes to the repository, and bring in (and set up)
+                    what is new there; all after one y. Setup steps run only when what
+                    came in changed the files they watch
   discard [PATH...] Throw away edits not saved yet, all or for some paths, after one y
-  install           Link the dotfiles, run the setup steps, and set up the watcher
-  update            Bring in what is new in the repository, then install. Setup steps run
-                    only when what came in changed the files they watch
+  repair            Make this Mac match the repository: link the dotfiles, run every
+                    setup step, and set up the watcher
   status            Show what is set up on this Mac, what is not saved yet, and what is
                     left to do by hand
   diff [PATH...]    Show what is not saved yet, all or for some paths (~/.zshrc or a path
@@ -29,27 +29,27 @@ Commands:
 Options:
   --repo DIR     The dotfiles repository. Default: $DOTFILES_REPO, else the nearest folder
                  above the current one holding dotfiles.toml, else ~/.dotfiles
-  --dry-run      (install, init, watch, link, unlink) Show what would change, changing nothing
+  --dry-run      (repair, init, watch, link, unlink) Show what would change, changing nothing
   --as PATH      (link) Where the file goes in the repository, instead of its path under home
-  --no-watcher   (install, init) Do not install the watcher, and remember that choice
-  --deps         (install, update) Run every setup step, even when nothing changed
+  --no-watcher   (repair, init) Do not set up the watcher, and remember that choice
+  --links        (status) Also list every linked file
 
 For testing:
-  --home DIR     (install, init, update, status, watch, link, unlink, sync, diff, discard)
+  --home DIR     (repair, init, status, watch, link, unlink, sync, diff, discard)
                  Use an alternate home. Setup steps are skipped and the watcher plist is
                  written but not loaded. Not for a real setup.
 
-Your live files link into ~/.dotfiles, so a real install, update, link, unlink, sync,
+Your live files link into ~/.dotfiles, so a real init, repair, link, unlink, sync,
 discard, or watch change runs only there. Any other copy is a development copy: a dry run,
 status, check, and diff work there, but never change your live files. Edits that apps make
 to linked files show up as not saved yet; sync saves them. Nothing is saved to the
 repository without your confirmation.
 
-A plain install is safe to run again. It:
+Repair is safe to run again. It:
   1. stops if a required tool, or a command a setup step needs, is missing
   2. backs up anything in the way to ~/.dotfiles-backup/ and links every [[link]] (a link
      that points into another copy is simply repointed); a failure rolls back the run
   3. runs the [[step]] entries in order; each runs even if an unrelated one fails
-  4. installs the repository watcher, hourly unless the manifest or your choice says otherwise
+  4. sets up the repository watcher, hourly unless the manifest or your choice says otherwise
 It ends with the same view as `dotfiles status` and exits 1 if a step failed or something
 is not set up.

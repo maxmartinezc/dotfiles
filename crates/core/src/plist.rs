@@ -2,7 +2,7 @@
 
 /// The launchd label of the watcher agent.
 pub const WATCH_LABEL: &str = "local.dotfiles.watcher";
-/// Labels used by earlier versions; their agents are removed on install.
+/// Labels used by earlier versions; their agents are removed on repair.
 pub const LEGACY_LABELS: [&str; 1] = ["com.dotfiles.repo-watch"];
 
 fn escape(text: &str) -> String {

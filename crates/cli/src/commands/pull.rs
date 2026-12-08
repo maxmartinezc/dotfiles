@@ -1,9 +1,7 @@
-//! `dotfiles update`: pull the default branch into the live checkout, then install.
+//! Bringing what is new in the repository into the live checkout, for `sync`.
 
-use super::{Ctx, install, require_live};
+use super::{Ctx, require_live};
 use crate::error::Error;
-use crate::outcome::Outcome;
-use crate::present::update as present;
 
 /// How the pull went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,25 +27,6 @@ pub struct Pulled {
     pub pull: Pull,
 }
 
-/// Pulls, then installs; with `all_steps`, every step runs.
-///
-/// # Errors
-/// A refusal (development copy, not a repository, uncommitted changes) or a
-/// failed fetch or merge (aborted).
-pub fn update(ctx: &Ctx<'_>, all_steps: bool, out: &mut Outcome) -> Result<(), Error> {
-    let pulled = pull(ctx)?;
-    out.append(present::pulled(&pulled));
-    let since = pulled.before.filter(|_| !all_steps);
-    install::install(
-        ctx,
-        &install::Options {
-            since,
-            ..install::Options::default()
-        },
-        out,
-    )
-}
-
 /// Fetches and brings in the default branch: fast-forward, or a merge that
 /// is undone on a conflict.
 ///
@@ -55,7 +34,7 @@ pub fn update(ctx: &Ctx<'_>, all_steps: bool, out: &mut Outcome) -> Result<(), E
 /// A refusal (development copy, not a repository, uncommitted changes) or a
 /// failed fetch or merge (aborted).
 pub(super) fn pull(ctx: &Ctx<'_>) -> Result<Pulled, Error> {
-    require_live(ctx, "update")?;
+    require_live(ctx, "sync")?;
     let repo = ctx.place.repo.clone();
     let git = ctx.git();
     if !git.is_repo() {

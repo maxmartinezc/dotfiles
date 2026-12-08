@@ -26,7 +26,7 @@ pub fn plan(p: &SyncPlan) -> Outcome {
     }
     if !p.incoming.is_empty() {
         out.say(format!(
-            "In {} but not on this Mac yet ({}), to bring in and install:",
+            "In {} but not on this Mac yet ({}), to bring in and set up:",
             p.remote,
             count(p.incoming.len())
         ));

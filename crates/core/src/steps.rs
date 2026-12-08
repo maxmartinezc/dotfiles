@@ -7,7 +7,7 @@ use crate::manifest::Step;
 pub enum StepDecision {
     /// Run it.
     Run,
-    /// Skip it: its watched files did not change since the update.
+    /// Skip it: its watched files did not change in what sync brought in.
     Unchanged,
     /// Skip it: a step it needs failed or was skipped for that reason.
     Blocked {
@@ -17,8 +17,8 @@ pub enum StepDecision {
 }
 
 /// Decides a step. `stopped` lists steps that failed or were blocked;
-/// `changed` is `None` on a plain install (every step runs), otherwise
-/// whether the step's watched files changed since the update.
+/// `changed` is `None` on init or repair (every step runs), otherwise
+/// whether the step's watched files changed in what sync brought in.
 #[must_use]
 pub fn decide(step: &Step, stopped: &[String], changed: Option<bool>) -> StepDecision {
     if let Some(by) = step.needs.iter().find(|n| stopped.contains(n)) {

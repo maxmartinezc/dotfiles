@@ -68,7 +68,7 @@ cargo test --workspace
 ```
 
 For behaviour changes, also run the binary against the config repository: `dotfiles check`,
-`install --dry-run`, and an `install --home DIR` run plus a repeat run on a scratch home.
+`repair --dry-run`, and a `repair --home DIR` run plus a repeat run on a scratch home.
 Use the host Rust (Homebrew). Do not install or remove toolchains without asking.
 CI pins the same Rust as `rust-version` in `Cargo.toml` (`dtolnay/rust-toolchain@1.99` in
 `.github/workflows/`); when the host Rust moves on, bump both together and fix the new
@@ -80,7 +80,7 @@ workflows live in `.github/workflows/`, the release settings in `knope.toml`.
 
 ## Safety
 
-- Never run a real `install`, `update`, `init`, `link`, `unlink`, `sync`, `discard`, or watcher change on the owner's home, and
+- Never run a real `repair`, `init`, `link`, `unlink`, `sync`, `discard`, or watcher change on the owner's home, and
   never touch `~/.dotfiles` (the live checkout). Tests must use `--home` or a scratch `HOME`
   and must not load launchd agents.
 - Keep the backup, rollback, and live-checkout guarantees intact.

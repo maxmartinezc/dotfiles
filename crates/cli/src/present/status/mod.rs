@@ -1,7 +1,9 @@
 //! The status view.
 
 use dotfiles_core::changes::{Change, ChangeKind};
-use dotfiles_core::status::{BrewState, ManualTodo, Source, StatusReport, StepState, StepStatus};
+use dotfiles_core::status::{
+    BrewState, LinkStatus, ManualTodo, Source, StatusReport, StepState, StepStatus,
+};
 use dotfiles_core::tools::ToolsReport;
 
 use super::style::{attention, ok, problem, section};
@@ -49,7 +51,7 @@ fn step(s: &StepStatus) -> String {
         StepState::Brew {
             file,
             state: BrewState::NotSatisfied,
-        } => attention(&format!("{file} not satisfied; run: {PROGRAM} install")),
+        } => attention(&format!("{file} not satisfied; run: {PROGRAM} repair")),
         StepState::Npm { pinned: Err(e), .. } => problem(&format!("pin unreadable: {e}")),
         StepState::Npm {
             pinned: Ok(v),
@@ -61,7 +63,7 @@ fn step(s: &StepStatus) -> String {
             installed,
             ..
         } => attention(&format!(
-            "{} (pinned: {v}); run: {PROGRAM} install",
+            "{} (pinned: {v}); run: {PROGRAM} repair",
             installed.as_deref().unwrap_or("not installed")
         )),
     }
@@ -123,16 +125,41 @@ fn tools(t: &ToolsReport) -> String {
     }
 }
 
-fn links(total: usize, not_linked: &[String]) -> String {
+fn links(links: &[LinkStatus]) -> String {
+    let total = links.len();
+    let not_linked: Vec<&str> = links
+        .iter()
+        .filter(|l| !l.linked)
+        .map(|l| l.target.as_str())
+        .collect();
     if not_linked.is_empty() {
         return ok(&format!("{total} of {total} linked"));
     }
-    let sample: Vec<&str> = not_linked.iter().take(3).map(String::as_str).collect();
+    let sample: Vec<&str> = not_linked.iter().take(3).copied().collect();
     attention(&format!(
-        "{} of {total} not linked (e.g. {}); run: {PROGRAM} install",
+        "{} of {total} not linked (e.g. {}); run: {PROGRAM} repair",
         not_linked.len(),
         sample.join(", ")
     ))
+}
+
+/// Every link, as `~/target`, with `-> source` when the repository keeps it
+/// at another path; the ones not in place marked.
+fn link_list(out: &mut Outcome, links: &[LinkStatus]) {
+    out.say("");
+    out.say(section("Links"));
+    for l in links {
+        let line = if l.source == l.target {
+            format!("~/{}", l.target)
+        } else {
+            format!("~/{} -> {}", l.target, l.source)
+        };
+        out.say(if l.linked {
+            format!("  {line}")
+        } else {
+            format!("  {}", attention(&format!("{line} (not linked)")))
+        });
+    }
 }
 
 /// The most changes `status` lists.
@@ -181,9 +208,9 @@ fn changes(out: &mut Outcome, s: &Source, width: usize) {
 
 /// The status view: the table, then the changes not saved yet and what is
 /// left to do by hand, when there are any; a blank line before and after, so
-/// it stands apart from the shell prompts.
+/// it stands apart from the shell prompts. With `show_links`, every link too.
 #[must_use]
-pub fn report(report: &StatusReport) -> Outcome {
+pub fn report(report: &StatusReport, show_links: bool) -> Outcome {
     let (source, table, note, todos) = match report {
         StatusReport::DevelopmentCopy { source, live } => {
             let text = format!(
@@ -205,6 +232,9 @@ pub fn report(report: &StatusReport) -> Outcome {
     let mut out = Outcome::lines(vec![String::new(), section("Status")]);
     out.stdout.extend(rows(&table, width));
     out.stdout.extend(note);
+    if let (true, StatusReport::Machine { links, .. }) = (show_links, report) {
+        link_list(&mut out, links);
+    }
     changes(&mut out, source, width);
     if !todos.is_empty() {
         out.say("");
@@ -220,8 +250,7 @@ pub fn report(report: &StatusReport) -> Outcome {
 fn machine_rows(report: &StatusReport) -> Vec<(String, String)> {
     let StatusReport::Machine {
         source,
-        links: total,
-        not_linked,
+        links,
         tools: t,
         steps,
         watcher: w,
@@ -235,7 +264,7 @@ fn machine_rows(report: &StatusReport) -> Vec<(String, String)> {
             "Source".to_string(),
             format!("{}: {}", source.repo.display(), source_state(source)),
         ),
-        ("Links".to_string(), links(*total, not_linked)),
+        ("Links".to_string(), self::links(links)),
     ];
     if let Some(t) = t {
         table.push(("Tools".into(), tools(t)));

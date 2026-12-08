@@ -5,7 +5,7 @@ use crate::interval::{Interval, Preference};
 /// What to do with the watcher.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
-    /// Keep the saved choice (install does this).
+    /// Keep the saved choice (repair does this).
     Saved,
     /// Turn it on at the saved or default interval.
     On,
@@ -71,7 +71,7 @@ impl AgentState {
 pub struct WatcherState {
     /// The saved choice, if any.
     pub preference: Option<Preference>,
-    /// The interval install uses when there is no choice.
+    /// The interval repair uses when there is no choice.
     pub default: Interval,
     /// The agent.
     pub agent: AgentState,

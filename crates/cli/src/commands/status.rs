@@ -1,9 +1,10 @@
 //! `dotfiles status`: what is set up on this Mac and what is left to do by hand.
 
+use dotfiles_core::link_plan::LinkAction;
 use dotfiles_core::manifest::{Manifest, Step, StepKind};
 use dotfiles_core::npm::is_current;
 use dotfiles_core::status::{
-    self, BrewState, RunFacts, Source, StatusReport, StepState, StepStatus,
+    self, BrewState, LinkStatus, RunFacts, Source, StatusReport, StepState, StepStatus,
 };
 use dotfiles_core::tools::ToolsReport;
 
@@ -13,14 +14,15 @@ use crate::outcome::Outcome;
 use crate::present::status as present;
 use crate::system::{links as fs_links, repo};
 
-/// Shows the status; exit 1 when something is not set up.
+/// Shows the status, with every link when `links`; exit 1 when something is
+/// not set up.
 ///
 /// # Errors
 /// The manifest's or the link preflight's refusal.
-pub fn status(ctx: &Ctx<'_>, out: &mut Outcome) -> Result<(), Error> {
+pub fn status(ctx: &Ctx<'_>, links: bool, out: &mut Outcome) -> Result<(), Error> {
     let manifest = repo::manifest(&ctx.place.repo)?;
     let report = report(ctx, &manifest, &RunFacts::default())?;
-    out.append(present::report(&report));
+    out.append(present::report(&report, links));
     if report.problems() > 0 {
         out.code = out.code.max(1);
     }
@@ -62,8 +64,17 @@ pub fn report(ctx: &Ctx<'_>, manifest: &Manifest, facts: &RunFacts) -> Result<St
     };
     Ok(StatusReport::Machine {
         source,
-        links: plan.links.len(),
-        not_linked: plan.not_linked().into_iter().map(String::from).collect(),
+        // The plan keeps the manifest's order, so each link pairs with its entry.
+        links: manifest
+            .links
+            .iter()
+            .zip(&plan.links)
+            .map(|(entry, planned)| LinkStatus {
+                target: planned.target_rel.clone(),
+                source: entry.source.clone(),
+                linked: planned.action == LinkAction::Keep,
+            })
+            .collect(),
         tools,
         steps,
         watcher: watcher::state(ctx, manifest.watcher_default),

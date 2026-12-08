@@ -64,7 +64,7 @@ fn link_moves_files_into_the_repository_links_them_back_and_commits() {
     );
 
     // A later install finds everything linked, and check passes.
-    let again = f.run(&["install", "--home", home.to_str().unwrap()]);
+    let again = f.run(&["repair", "--home", home.to_str().unwrap()]);
     assert!(
         stdout(&again).contains("Already linked"),
         "{}",

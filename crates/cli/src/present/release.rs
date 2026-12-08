@@ -32,7 +32,7 @@ pub fn refusal(why: &ReleaseRefusal) -> String {
         ReleaseRefusal::OutsideHome => "it is not inside your home folder".into(),
         ReleaseRefusal::NotLinked => "dotfiles.toml has no [[link]] for it".into(),
         ReleaseRefusal::NotItsLink(source) => format!(
-            "it is not the link to {source} (anymore); run {PROGRAM} install, or remove the entry by hand"
+            "it is not the link to {source} (anymore); run {PROGRAM} repair, or remove the entry by hand"
         ),
         ReleaseRefusal::UsedBy(user) => {
             format!("{user} in dotfiles.toml still uses it; change that first")

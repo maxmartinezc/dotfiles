@@ -4,6 +4,7 @@ use std::path::Path;
 
 use dotfiles_core::link_plan::{LinkAction, LinkPlan};
 use dotfiles_core::place::Place;
+use dotfiles_core::status::folder_to_link;
 use dotfiles_core::tools::ToolsReport;
 
 use crate::commands::Applied;
@@ -56,7 +57,7 @@ pub fn plan(plan: &LinkPlan) -> Outcome {
 #[must_use]
 pub fn dry_run(plan: &LinkPlan, manifest: &Manifest, place: &Place) -> Outcome {
     let mut out = Outcome::default();
-    if place.real_home && !manifest.steps.is_empty() {
+    if place.sets_up_mac() && !manifest.steps.is_empty() {
         let names: Vec<&str> = manifest.steps.iter().map(|s| s.name.as_str()).collect();
         out.say(format!("Would run the setup steps: {}", names.join(", ")));
     }
@@ -84,25 +85,33 @@ pub fn development_note(place: &Place) -> Outcome {
 /// The files an app had saved over their links, which differ from the
 /// repository's copy: set aside in `backup` (or, in a dry run, to be).
 #[must_use]
-pub fn set_aside(targets: &[&str], backup: Option<&Path>) -> Outcome {
+pub fn set_aside(targets: &[&str], home: &Path, backup: Option<&Path>) -> Outcome {
     let mut out = Outcome::default();
     for t in targets {
-        let folder = t
-            .rsplit_once('/')
-            .map(|(dir, _)| {
-                format!(" If an app saves it, link its folder instead: {PROGRAM} link ~/{dir}")
+        // Full paths, so a copied command acts on this home (`--home` too);
+        // the real home still prints as `~`.
+        let path = home.join(t);
+        let folder = folder_to_link(t)
+            .map(|dir| {
+                format!(
+                    " If an app saves it, link its folder instead: {PROGRAM} link {}",
+                    home.join(dir).display()
+                )
             })
             .unwrap_or_default();
         out.say(match backup {
             None => format!(
-                "Warning: ~/{t} differs from the repository's copy; repair would put the \
-                 repository's back and set yours aside.{folder}"
+                "Warning: {} differs from the repository's copy; repair would put the \
+                 repository's back and set yours aside.{folder}",
+                path.display()
             ),
             Some(b) => format!(
-                "Warning: ~/{t} differed from the repository's copy; yours is in {}. To keep it: \
-                 cp '{}' ~/{t}.{folder}",
+                "Warning: {} differed from the repository's copy; yours is in {}. To keep it: \
+                 cp '{}' '{}'.{folder}",
+                path.display(),
                 b.display(),
-                b.join(t).display()
+                b.join(t).display(),
+                path.display()
             ),
         });
     }

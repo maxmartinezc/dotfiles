@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::audit::Finding;
 use crate::manifest::{Link, Manifest};
-use crate::paths::{PathError, validate_relative};
+use crate::paths::{PathError, at_or_inside, below, under_home, validate_relative};
 
 /// A file or folder to adopt: its place under home and in the repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,24 +66,17 @@ pub fn plan(
     if path.starts_with(live) {
         return Err(Refusal::InsideCheckout);
     }
-    let target = path
-        .strip_prefix(home)
-        .ok()
-        .filter(|rel| !rel.as_os_str().is_empty())
-        .ok_or(Refusal::OutsideHome)?
-        .to_string_lossy()
-        .into_owned();
+    let target = under_home(path, home).ok_or(Refusal::OutsideHome)?;
     let source = chosen.map_or_else(|| target.clone(), str::to_string);
     validate_relative(&source).map_err(Refusal::BadPath)?;
     if m.links.iter().any(|l| l.target == target) {
         return Err(Refusal::AlreadyLinked);
     }
     let absorbs = absorbed(&target, &source, m)?;
-    let inside = |outer: &str, inner: &str| inner.starts_with(&format!("{outer}/"));
     if m.links
         .iter()
         .filter(|l| !absorbs.contains(l))
-        .any(|l| l.source == source || inside(&l.source, &source) || inside(&source, &l.source))
+        .any(|l| at_or_inside(&l.source, &source) || at_or_inside(&source, &l.source))
     {
         return Err(Refusal::SourceTaken(source));
     }
@@ -94,13 +87,21 @@ pub fn plan(
     })
 }
 
+/// Whether the repository paths `files`, already in the folder a link would
+/// move in, all belong to the entries it takes in, so nothing else is lost.
+#[must_use]
+pub fn only_absorbed(files: &[String], absorbs: &[Link]) -> bool {
+    files
+        .iter()
+        .all(|f| absorbs.iter().any(|l| at_or_inside(&l.source, f)))
+}
+
 /// The entries inside the folder `target`, each of which must sit at the same
 /// path below `source` in the repository.
 fn absorbed(target: &str, source: &str, m: &Manifest) -> Result<Vec<Link>, Refusal> {
-    let prefix = format!("{target}/");
     m.links
         .iter()
-        .filter_map(|l| l.target.strip_prefix(&prefix).map(|rel| (l, rel)))
+        .filter_map(|l| below(target, &l.target).map(|rel| (l, rel)))
         .map(|(l, rel)| {
             if l.source == format!("{source}/{rel}") {
                 Ok(l.clone())
@@ -178,6 +179,14 @@ mod tests {
         let m2 = manifest();
         let inner = plan(Path::new("/h/x"), home, live, Some("shell/x"), &m2).unwrap_err();
         assert_eq!(inner, Refusal::SourceTaken("shell/x".into()));
+    }
+
+    #[test]
+    fn a_folder_already_in_the_repository_holds_only_what_it_takes_in() {
+        let m = Manifest::parse("[[link]]\nsource = \".app/a\"\ntarget = \".app/a\"\n").unwrap();
+        let files = |list: &[&str]| list.iter().map(|f| (*f).to_string()).collect::<Vec<_>>();
+        assert!(only_absorbed(&files(&[".app/a"]), &m.links));
+        assert!(!only_absorbed(&files(&[".app/a", ".app/b"]), &m.links));
     }
 
     #[test]

@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use crate::changes::Change;
+use crate::link_plan::TargetState;
 use crate::manifest::Manifest;
 use crate::tools::ToolsReport;
 use crate::watcher::WatcherState;
@@ -30,11 +31,43 @@ pub struct LinkStatus {
     pub target: String,
     /// The path in the repository.
     pub source: String,
-    /// True when the target is a link to the source.
-    pub linked: bool,
-    /// A regular file or folder is there instead of the link, as when an app
-    /// saves by writing a new file over its link.
-    pub replaced: Option<Replaced>,
+    /// What is at the target.
+    pub state: LinkState,
+}
+
+/// What is at a link's target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkState {
+    /// The link to the source.
+    Linked,
+    /// Nothing, or a link elsewhere: `repair` links it.
+    NotLinked,
+    /// A regular file or folder instead of the link, as when an app saves by
+    /// writing a new file over its link.
+    Replaced(Replaced),
+}
+
+impl LinkState {
+    /// The state of a target found as `at`; `compare` says how a regular file
+    /// there compares with the repository's copy, and runs only for one.
+    #[must_use]
+    pub fn of(at: &TargetState, compare: impl FnOnce() -> Replaced) -> Self {
+        match at {
+            TargetState::Link {
+                resolves_to_source: true,
+                ..
+            } => Self::Linked,
+            TargetState::Other => Self::Replaced(compare()),
+            TargetState::Missing | TargetState::Link { .. } => Self::NotLinked,
+        }
+    }
+}
+
+/// The folder to link instead of `target`, a file an app saves by replacing
+/// it; `None` for a file right in the home folder.
+#[must_use]
+pub fn folder_to_link(target: &str) -> Option<&str> {
+    target.rsplit_once('/').map(|(dir, _)| dir)
 }
 
 /// How a regular file found where a link should be compares with the
@@ -106,8 +139,6 @@ pub enum ManualTodo {
     Save {
         /// How many files.
         changes: usize,
-        /// The repository's name.
-        remote: String,
     },
     /// A `[[todo]]` from the manifest.
     Manifest(String),
@@ -123,9 +154,6 @@ pub enum ManualTodo {
         source: String,
         /// How it compares with the repository's copy.
         how: Replaced,
-        /// The folder to link instead, so the app's saves keep it linked;
-        /// `None` for a file right in the home folder.
-        folder: Option<String>,
     },
 }
 
@@ -134,13 +162,13 @@ pub enum ManualTodo {
 pub fn replaced(links: &[LinkStatus]) -> Vec<ManualTodo> {
     links
         .iter()
-        .filter_map(|l| {
-            l.replaced.map(|how| ManualTodo::Replaced {
+        .filter_map(|l| match l.state {
+            LinkState::Replaced(how) => Some(ManualTodo::Replaced {
                 target: l.target.clone(),
                 source: l.source.clone(),
                 how,
-                folder: l.target.rsplit_once('/').map(|(dir, _)| dir.to_string()),
-            })
+            }),
+            LinkState::Linked | LinkState::NotLinked => None,
         })
         .collect()
 }
@@ -185,7 +213,7 @@ impl StatusReport {
                 watcher,
                 ..
             } => {
-                usize::from(links.iter().any(|l| !l.linked))
+                usize::from(links.iter().any(|l| l.state != LinkState::Linked))
                     + tools.as_ref().map_or(0, |t| t.missing_required().len())
                     + steps.iter().flatten().filter(|s| !s.ok()).count()
                     + usize::from(!watcher.ok())
@@ -217,7 +245,6 @@ pub fn todos(
     if !source.changes.is_empty() {
         todos.push(ManualTodo::Save {
             changes: source.changes.len(),
-            remote: source.remote.clone(),
         });
     }
     todos.extend(

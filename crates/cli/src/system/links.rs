@@ -12,10 +12,9 @@ pub fn exists(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
 }
 
-/// A folder holds a dotfiles checkout: its manifest, or the old shell tool's files.
+/// A folder holds a dotfiles checkout: it has a manifest.
 fn is_checkout(dir: &Path) -> bool {
     dir.join(FILE_NAME).is_file()
-        || (dir.join("dotfiles.sh").is_file() && dir.join("links.txt").is_file())
 }
 
 /// The first parent of `target` below `home` that is there but not a folder.
@@ -56,10 +55,7 @@ pub fn state(target: &Path, source: &Path) -> TargetState {
 /// # Errors
 /// What could not be created.
 pub fn link(source: &Path, target: &Path) -> Result<(), String> {
-    if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
-    }
+    super::files::make_parent(target)?;
     std::os::unix::fs::symlink(source, target)
         .map_err(|e| format!("cannot link {}: {e}", target.display()))
 }

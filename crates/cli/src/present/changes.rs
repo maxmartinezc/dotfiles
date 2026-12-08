@@ -2,7 +2,8 @@
 
 use dotfiles_core::changes::Change;
 
-use super::status::{change, count};
+use super::status::change;
+use super::words::count;
 use crate::outcome::Outcome;
 
 /// The one question before `discard` throws anything away.

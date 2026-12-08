@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use super::{Finding, FindingKind, RepoFile};
 use crate::manifest::Manifest;
+use crate::paths::{at_or_inside, below};
 
 pub(super) fn missing_readmes(files: &[RepoFile]) -> Vec<Finding> {
     let paths: BTreeSet<&str> = files.iter().map(|f| f.path.as_str()).collect();
@@ -22,16 +23,11 @@ pub(super) fn missing_readmes(files: &[RepoFile]) -> Vec<Finding> {
 }
 
 pub(super) fn uncovered(files: &[RepoFile], m: &Manifest) -> Vec<Finding> {
-    let inside = |path: &str, dir: &str| path.starts_with(&format!("{dir}/"));
     files
         .iter()
-        .filter(|f| m.check.covered.iter().any(|c| inside(&f.path, c)))
+        .filter(|f| m.check.covered.iter().any(|c| below(c, &f.path).is_some()))
         .filter(|f| !f.path.ends_with("/README.md"))
-        .filter(|f| {
-            !m.links
-                .iter()
-                .any(|l| f.path == l.source || inside(&f.path, &l.source))
-        })
+        .filter(|f| !m.links.iter().any(|l| at_or_inside(&l.source, &f.path)))
         .map(|f| Finding::file(&f.path, FindingKind::NotCovered))
         .collect()
 }

@@ -19,6 +19,14 @@ fn path(at: &str, field: &'static str, value: &str) -> Result<()> {
     })
 }
 
+fn anchored(at: &str, field: &'static str, value: &str) -> Result<Anchored> {
+    Anchored::parse(value).map_err(|error| ManifestError::Path {
+        at: at.into(),
+        field,
+        error,
+    })
+}
+
 fn command_name(at: &str, name: &str) -> Result<()> {
     if name.is_empty() || name.contains('/') || name.chars().any(char::is_whitespace) {
         return Err(ManifestError::NotACommand {
@@ -160,11 +168,7 @@ fn step_kind(s: &RawStep, at: &str) -> Result<(StepKind, Vec<String>)> {
         "script" => {
             only(s, &["run"])?;
             let text = required(s, s.run.as_ref(), "run")?;
-            let run = Anchored::parse(&text).map_err(|error| ManifestError::Path {
-                at: at.into(),
-                field: "run",
-                error,
-            })?;
+            let run = anchored(at, "run", &text)?;
             let watch = match &run {
                 Anchored::Repo(p) => vec![p.clone()],
                 Anchored::Home(_) => Vec::new(),
@@ -195,8 +199,11 @@ fn step_kind(s: &RawStep, at: &str) -> Result<(StepKind, Vec<String>)> {
 }
 
 fn check(raw: RawCheck) -> Result<CheckRules> {
-    for p in raw.covered.iter().chain(&raw.brewfiles) {
+    for p in &raw.covered {
         path("check", "covered", p)?;
+    }
+    for p in &raw.brewfiles {
+        path("check", "brewfiles", p)?;
     }
     let allow_machine_paths = raw
         .allow
@@ -249,11 +256,7 @@ fn todo(raw: RawTodo) -> Result<Todo> {
     }
     let unless_exists = match &raw.unless_exists {
         None => None,
-        Some(p) => match Anchored::parse(p).map_err(|error| ManifestError::Path {
-            at: at.clone(),
-            field: "unless_exists",
-            error,
-        })? {
+        Some(p) => match anchored(&at, "unless_exists", p)? {
             Anchored::Home(rest) => Some(rest),
             Anchored::Repo(_) => return Err(ManifestError::NotUnderHome(raw.text)),
         },

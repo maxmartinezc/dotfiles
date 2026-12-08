@@ -1,13 +1,16 @@
 //! A Git working tree, through the `git` command.
 
+use std::cell::OnceCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::process::{self, git, git_line};
+use super::process::git;
 
 /// The working tree at a folder.
 pub struct Git {
     repo: PathBuf,
+    /// The remote's default branch once read: `fetch` does not change it.
+    default: OnceCell<String>,
 }
 
 impl Git {
@@ -16,7 +19,35 @@ impl Git {
     pub fn new(repo: &Path) -> Self {
         Self {
             repo: repo.to_path_buf(),
+            default: OnceCell::new(),
         }
+    }
+
+    /// Runs git here; stdout, or Git's message.
+    fn run(&self, args: &[&str]) -> Result<String, String> {
+        git(&self.repo, args)
+    }
+
+    /// Runs git here with `paths` after `--`.
+    fn run_on<S: AsRef<str>>(&self, args: &[&str], paths: &[S]) -> Result<String, String> {
+        let mut all = args.to_vec();
+        all.push("--");
+        all.extend(paths.iter().map(AsRef::as_ref));
+        self.run(&all)
+    }
+
+    /// The trimmed stdout, or `None` on failure.
+    fn line(&self, args: &[&str]) -> Option<String> {
+        self.run(args).ok().map(|s| s.trim().to_string())
+    }
+
+    /// Each line of stdout; none on failure.
+    fn lines(output: Result<String, String>) -> Vec<String> {
+        output
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
     }
 
     /// Clones `url` into `dest`.
@@ -31,20 +62,30 @@ impl Git {
     /// True when the folder is a Git working tree.
     #[must_use]
     pub fn is_repo(&self) -> bool {
-        git(&self.repo, &["rev-parse", "--git-dir"]).is_ok()
+        self.run(&["rev-parse", "--git-dir"]).is_ok()
     }
 
     /// The current branch, or `None` when detached.
     #[must_use]
     pub fn branch(&self) -> Option<String> {
-        git_line(&self.repo, &["symbolic-ref", "--quiet", "--short", "HEAD"])
+        self.line(&["symbolic-ref", "--quiet", "--short", "HEAD"])
     }
 
     /// The remote's default branch name, or `master`/`main` locally.
     #[must_use]
     pub fn default_branch(&self) -> String {
-        if let Some(r) = process::origin_head(&self.repo) {
-            return r.strip_prefix("origin/").unwrap_or(&r).to_string();
+        if let Some(name) = self.default.get() {
+            return name.clone();
+        }
+        let head = self.line(&[
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "refs/remotes/origin/HEAD",
+        ]);
+        if let Some(r) = head {
+            let name = r.strip_prefix("origin/").unwrap_or(&r).to_string();
+            return self.default.get_or_init(|| name).clone();
         }
         ["master", "main"]
             .into_iter()
@@ -64,12 +105,9 @@ impl Git {
     /// # Errors
     /// Git's message, such as a missing name and email.
     pub fn commit(&self, paths: &[&str], message: &str) -> Result<(), String> {
-        let mut add = vec!["add", "--"];
-        add.extend(paths);
-        git(&self.repo, &add)?;
-        let mut commit = vec!["commit", "--quiet", "-m", message, "--"];
-        commit.extend(paths);
-        git(&self.repo, &commit).map(|_| ())
+        self.run_on(&["add"], paths)?;
+        self.run_on(&["commit", "--quiet", "-m", message], paths)
+            .map(|_| ())
     }
 
     /// Which of `paths` (relative to the repository; they need not exist)
@@ -78,11 +116,7 @@ impl Git {
     pub fn ignored(&self, paths: &[String]) -> Vec<String> {
         let mut out = Vec::new();
         for chunk in paths.chunks(200) {
-            let mut args = vec!["check-ignore", "--"];
-            args.extend(chunk.iter().map(String::as_str));
-            if let Ok(found) = git(&self.repo, &args) {
-                out.extend(found.lines().map(str::to_string));
-            }
+            out.extend(Self::lines(self.run_on(&["check-ignore"], chunk)));
         }
         out
     }
@@ -92,26 +126,20 @@ impl Git {
     /// # Errors
     /// Git's message.
     pub fn commit_all(&self, message: &str) -> Result<(), String> {
-        git(&self.repo, &["add", "--all"])?;
-        git(&self.repo, &["commit", "--quiet", "-m", message]).map(|_| ())
+        self.run(&["add", "--all"])?;
+        self.run(&["commit", "--quiet", "-m", message]).map(|_| ())
     }
 
     /// Unstages `paths`, after a commit that did not happen.
     pub fn unstage(&self, paths: &[&str]) {
-        let mut args = vec!["reset", "--quiet", "--"];
-        args.extend(paths);
-        let _ = git(&self.repo, &args);
+        let _ = self.run_on(&["reset", "--quiet"], paths);
     }
 
     /// One line per commit in `range` (or everything reachable from `range`),
     /// newest first: short hash and subject.
     #[must_use]
     pub fn log(&self, range: &str) -> Vec<String> {
-        git(&self.repo, &["log", "--format=%h %s", range])
-            .unwrap_or_default()
-            .lines()
-            .map(str::to_string)
-            .collect()
+        Self::lines(self.run(&["log", "--format=%h %s", range]))
     }
 
     /// Pushes HEAD to `branch` on `origin`, and tracks it.
@@ -120,34 +148,28 @@ impl Git {
     /// Git's message.
     pub fn push(&self, branch: &str) -> Result<(), String> {
         let spec = format!("HEAD:refs/heads/{branch}");
-        git(
-            &self.repo,
-            &["push", "--quiet", "--set-upstream", "origin", &spec],
-        )
-        .map(|_| ())
+        self.run(&["push", "--quiet", "--set-upstream", "origin", &spec])
+            .map(|_| ())
     }
 
     /// The commit at HEAD.
     #[must_use]
     pub fn head(&self) -> Option<String> {
-        git_line(&self.repo, &["rev-parse", "--verify", "--quiet", "HEAD"])
+        self.line(&["rev-parse", "--verify", "--quiet", "HEAD"])
     }
 
     /// The URL of `origin`.
     #[must_use]
     pub fn remote_url(&self) -> Option<String> {
-        process::remote_url(&self.repo)
+        self.line(&["remote", "get-url", "origin"])
     }
 
     /// Files under `paths` changed between `since` and HEAD; `None` when Git
     /// cannot tell.
     #[must_use]
     pub fn changed_since(&self, since: &str, paths: &[String]) -> Option<Vec<String>> {
-        let mut args = vec!["diff", "--name-only", since, "HEAD", "--"];
-        args.extend(paths.iter().map(String::as_str));
-        git(&self.repo, &args)
-            .ok()
-            .map(|s| s.lines().map(str::to_string).collect())
+        let out = self.run_on(&["diff", "--name-only", since, "HEAD"], paths);
+        out.is_ok().then(|| Self::lines(out))
     }
 
     /// Everything pending, for the watcher's fingerprint: status, diff,
@@ -160,13 +182,11 @@ impl Git {
             &["diff", "HEAD"],
             &["rev-parse", "HEAD"],
         ] {
-            state.extend(git(&self.repo, args).unwrap_or_default().into_bytes());
+            state.extend(self.run(args).unwrap_or_default().into_bytes());
         }
-        let untracked =
-            git(&self.repo, &["ls-files", "--others", "--exclude-standard"]).unwrap_or_default();
-        for f in untracked.lines() {
+        for f in Self::lines(self.run(&["ls-files", "--others", "--exclude-standard"])) {
             state.extend(f.as_bytes());
-            state.extend(fs::read(self.repo.join(f)).unwrap_or_default());
+            state.extend(fs::read(self.repo.join(&f)).unwrap_or_default());
         }
         state
     }
@@ -174,11 +194,9 @@ impl Git {
     /// Tracked and untracked (not ignored) files, relative to the repository.
     #[must_use]
     pub fn files(&self) -> Option<Vec<String>> {
-        let out = git(
-            &self.repo,
-            &["ls-files", "--cached", "--others", "--exclude-standard"],
-        )
-        .ok()?;
+        let out = self
+            .run(&["ls-files", "--cached", "--others", "--exclude-standard"])
+            .ok()?;
         Some(
             out.lines()
                 .filter(|p| self.repo.join(p).is_file())
@@ -192,36 +210,33 @@ impl Git {
     /// # Errors
     /// Git's message.
     pub fn fetch(&self) -> Result<(), String> {
-        git(&self.repo, &["fetch", "--quiet", "origin"]).map(|_| ())
+        self.run(&["fetch", "--quiet", "origin"]).map(|_| ())
     }
 
     /// True when `name` resolves to a commit.
     #[must_use]
     pub fn has_ref(&self, name: &str) -> bool {
-        process::has_ref(&self.repo, name)
-    }
-
-    /// Commits on `upstream` that HEAD lacks.
-    #[must_use]
-    pub fn behind(&self, upstream: &str) -> Option<u64> {
-        process::count(&self.repo, &format!("HEAD..{upstream}"))
+        self.run(&["rev-parse", "--verify", "--quiet", name])
+            .is_ok()
     }
 
     /// Fast-forwards to `upstream`; false when it cannot.
     #[must_use]
     pub fn fast_forward(&self, upstream: &str) -> bool {
-        git(&self.repo, &["merge", "--quiet", "--ff-only", upstream]).is_ok()
+        self.run(&["merge", "--quiet", "--ff-only", upstream])
+            .is_ok()
     }
 
     /// Merges `upstream`; false on a conflict.
     #[must_use]
     pub fn merge(&self, upstream: &str) -> bool {
-        git(&self.repo, &["merge", "--quiet", "--no-edit", upstream]).is_ok()
+        self.run(&["merge", "--quiet", "--no-edit", upstream])
+            .is_ok()
     }
 
     /// Aborts a merge in progress.
     pub fn abort_merge(&self) {
-        let _ = git(&self.repo, &["merge", "--abort"]);
+        let _ = self.run(&["merge", "--abort"]);
     }
 }
 

@@ -24,7 +24,8 @@ pub enum LiveCheckout {
 /// stops there.
 ///
 /// # Errors
-/// [`Error::LiveTaken`], [`Error::CloneFailed`], or the repair's error.
+/// [`Error::LiveTaken`], [`Error::CloneFailed`], [`Error::CommitFailed`] for
+/// the starter manifest, or the repair's error.
 pub fn init(
     ctx: &Ctx<'_>,
     url: &str,
@@ -51,10 +52,10 @@ pub fn init(
         return Ok(());
     }
     if !live.join(FILE_NAME).exists() {
-        repo::write_manifest(live, STARTER).map_err(Error::CloneFailed)?;
+        repo::write_manifest(live, STARTER).map_err(Error::CommitFailed)?;
         Git::new(live)
             .commit(&[FILE_NAME], "Start dotfiles.toml")
-            .map_err(Error::CloneFailed)?;
+            .map_err(Error::CommitFailed)?;
         out.append(present::started());
     }
     repair::repair(ctx, opts, out)

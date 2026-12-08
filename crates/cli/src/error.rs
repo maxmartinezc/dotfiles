@@ -3,12 +3,10 @@
 //! Each case carries the facts a message needs; `present::errors` words it.
 //! [`Error::is_usage`] tells a mistake or a refusal before any change (exit 2)
 //! from a failure part way (exit 1).
-use std::fmt;
 use std::path::PathBuf;
 
 use dotfiles_core::adopt::Refusal;
 use dotfiles_core::audit::Finding;
-use dotfiles_core::changes::Change;
 use dotfiles_core::manifest::ManifestError;
 use dotfiles_core::release::ReleaseRefusal;
 
@@ -45,17 +43,8 @@ pub enum Error {
     LinkFailed(String),
     /// The repository is not a Git working tree.
     NotARepo(PathBuf),
-    /// The live checkout has uncommitted changes.
-    Dirty {
-        /// The changes.
-        changes: Vec<Change>,
-        /// The repository's name.
-        remote: String,
-    },
     /// `git fetch` failed.
     FetchFailed(String),
-    /// The repository online has nothing to bring in yet (its name).
-    NoUpstream(String),
     /// The default branch conflicts with local commits.
     MergeConflict {
         /// The repository's name.
@@ -116,9 +105,7 @@ impl Error {
             self,
             Self::LinkFailed(_)
                 | Self::NotARepo(_)
-                | Self::Dirty { .. }
                 | Self::FetchFailed(_)
-                | Self::NoUpstream(_)
                 | Self::MergeConflict { .. }
                 | Self::Watcher(_)
                 | Self::AdoptFailed(_)
@@ -130,11 +117,3 @@ impl Error {
         )
     }
 }
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{self:?}")
-    }
-}
-
-impl std::error::Error for Error {}

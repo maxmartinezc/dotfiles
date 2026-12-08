@@ -51,10 +51,13 @@ pub struct FakeHomebrew {
     pub unsatisfied: RefCell<bool>,
     pub fails: RefCell<bool>,
     pub installs: RefCell<Vec<PathBuf>>,
+    /// How many times `satisfied` was asked.
+    pub checks: RefCell<usize>,
 }
 
 impl Homebrew for FakeHomebrew {
     fn satisfied(&self, _brewfile: &Path) -> bool {
+        *self.checks.borrow_mut() += 1;
         !*self.unsatisfied.borrow()
     }
     fn install(&self, brewfile: &Path) -> bool {

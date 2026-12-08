@@ -38,17 +38,17 @@ pub fn audit(
         ),
         Err(e) => findings.push(Finding::file("", FindingKind::InvalidManifest(e.clone()))),
     }
-    findings.extend(secrets::sensitive_names(files));
-    findings.extend(secrets::tokens(files));
-    let allowed: Vec<&str> = match manifest {
-        Ok(m) => m
-            .check
-            .allow_machine_paths
-            .iter()
-            .map(|a| a.path.as_str())
-            .collect(),
-        Err(_) => Vec::new(),
-    };
+    findings.extend(screen(files));
+    let allowed: Vec<&str> = manifest.map_or_else(
+        |_| Vec::new(),
+        |m| {
+            m.check
+                .allow_machine_paths
+                .iter()
+                .map(|a| a.path.as_str())
+                .collect()
+        },
+    );
     findings.extend(secrets::machine_paths(files, &allowed));
     if let Ok(m) = manifest {
         if m.check.require_readmes {

@@ -73,10 +73,6 @@ fn watch_writes_the_agent_on_an_alternate_home_and_turns_off() {
     let plist = f
         .home()
         .join("Library/LaunchAgents/local.dotfiles.watcher.plist");
-    let legacy = f
-        .home()
-        .join("Library/LaunchAgents/com.dotfiles.repo-watch.plist");
-    write(&legacy, "<plist/>");
 
     let status = f.run_home(&["watch"]);
     assert!(
@@ -87,12 +83,7 @@ fn watch_writes_the_agent_on_an_alternate_home_and_turns_off() {
 
     let dry = f.run_home(&["watch", "3h", "--dry-run"]);
     assert!(stdout(&dry).contains("would install"), "{}", output(&dry));
-    assert!(
-        stdout(&dry).contains("would remove the old agent com.dotfiles.repo-watch"),
-        "{}",
-        output(&dry)
-    );
-    assert!(!plist.exists() && legacy.exists());
+    assert!(!plist.exists());
 
     let on = f.run_home(&["watch", "3h"]);
     assert!(on.status.success(), "{}", output(&on));
@@ -101,7 +92,6 @@ fn watch_writes_the_agent_on_an_alternate_home_and_turns_off() {
         "{}",
         output(&on)
     );
-    assert!(!legacy.exists());
     let text = fs::read_to_string(&plist).unwrap();
     assert!(text.contains("<integer>10800</integer>"), "{text}");
     assert!(

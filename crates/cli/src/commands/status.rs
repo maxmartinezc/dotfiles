@@ -1,6 +1,5 @@
 //! `dotfiles status`: what is set up on this Mac and what is left to do by hand.
 
-use dotfiles_core::link_plan::LinkAction;
 use dotfiles_core::manifest::{Manifest, Step, StepKind};
 use dotfiles_core::npm::is_current;
 use dotfiles_core::status::{
@@ -21,7 +20,7 @@ use crate::system::{links as fs_links, repo};
 /// The manifest's or the link preflight's refusal.
 pub fn status(ctx: &Ctx<'_>, links: bool, out: &mut Outcome) -> Result<(), Error> {
     let manifest = repo::manifest(&ctx.place.repo)?;
-    let report = report(ctx, &manifest, &RunFacts::default())?;
+    let report = report(ctx, &manifest, &RunFacts::default(), &[])?;
     out.append(present::report(&report, links));
     if report.problems() > 0 {
         out.code = out.code.max(1);
@@ -29,11 +28,17 @@ pub fn status(ctx: &Ctx<'_>, links: bool, out: &mut Outcome) -> Result<(), Error
     Ok(())
 }
 
-/// Reads the state of this Mac.
+/// Reads the state of this Mac. A step in `checked`, found out just now by
+/// running it, is not checked again.
 ///
 /// # Errors
 /// The link preflight's refusal.
-pub fn report(ctx: &Ctx<'_>, manifest: &Manifest, facts: &RunFacts) -> Result<StatusReport, Error> {
+pub fn report(
+    ctx: &Ctx<'_>,
+    manifest: &Manifest,
+    facts: &RunFacts,
+    checked: &[StepStatus],
+) -> Result<StatusReport, Error> {
     let place = &ctx.place;
     let git = ctx.git();
     let source = Source {
@@ -54,8 +59,14 @@ pub fn report(ctx: &Ctx<'_>, manifest: &Manifest, facts: &RunFacts) -> Result<St
     let tools = (!manifest.tools.is_empty()).then(|| ToolsReport::check(manifest, found));
     let sets_up = place.sets_up_mac();
     // None: not checked, for an alternate home.
-    let steps = (sets_up || manifest.steps.is_empty())
-        .then(|| manifest.steps.iter().filter_map(|s| step(ctx, s)).collect());
+    let steps = (sets_up || manifest.steps.is_empty()).then(|| {
+        let known = |s: &Step| checked.iter().find(|c| c.name == s.name).cloned();
+        manifest
+            .steps
+            .iter()
+            .filter_map(|s| known(s).or_else(|| step(ctx, s)))
+            .collect()
+    });
     // The plan keeps the manifest's order, so each link pairs with its entry.
     let links: Vec<LinkStatus> = manifest
         .links
@@ -64,8 +75,7 @@ pub fn report(ctx: &Ctx<'_>, manifest: &Manifest, facts: &RunFacts) -> Result<St
         .map(|(entry, planned)| LinkStatus {
             target: planned.target_rel.clone(),
             source: entry.source.clone(),
-            linked: planned.action == LinkAction::Keep,
-            replaced: links::replaced(planned),
+            state: links::state(&planned.target, &planned.source),
         })
         .collect();
     let mut todos = status::replaced(&links);

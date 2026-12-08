@@ -6,14 +6,18 @@ use std::path::{Path, PathBuf};
 
 use dotfiles_core::adopt::{self, Adoption, Refusal};
 use dotfiles_core::audit::{self, RepoFile};
-use dotfiles_core::manifest::{FILE_NAME, Link, Manifest, link_entry};
-use dotfiles_core::release::without_entry;
+use dotfiles_core::manifest::{Link, Manifest, link_entry};
+use dotfiles_core::paths::below;
+use dotfiles_core::release::without_entries;
+use dotfiles_core::status::LinkState;
 
-use super::absorb::{self, Inner, Kept};
+use super::absorb::{self, Kept};
+use super::journal::{Undo, commit_or_put_back};
 use super::{Ctx, require_live};
 use crate::error::Error;
 use crate::outcome::Outcome;
 use crate::present::adopt as present;
+use crate::present::release::edit_failed as present_edit;
 use crate::system::{files, links, repo};
 
 /// Links `paths` (absolute); `chosen` is `--as`.
@@ -55,8 +59,7 @@ pub fn link(
         out.append(present::would_link(&previews));
         return Ok(());
     }
-    let planned: Vec<Adoption> = previews.iter().map(|p| p.adoption.clone()).collect();
-    let kept = adopt_all(ctx, &planned).map_err(Error::AdoptFailed)?;
+    let kept = adopt_all(ctx, &previews).map_err(Error::AdoptFailed)?;
     out.append(present::added(&previews, &kept));
     out.append(present::to_save(&ctx.remote()));
     Ok(())
@@ -73,7 +76,7 @@ pub struct Preview {
     /// How many files `.gitignore` leaves out.
     pub ignored: usize,
     /// The linked entries inside it that it takes in, and what is at each.
-    pub absorbs: Vec<(Link, Inner)>,
+    pub absorbs: Vec<(Link, LinkState)>,
 }
 
 /// Plans one path and checks the files it will commit.
@@ -104,10 +107,9 @@ fn check(
     if !found.is_empty() {
         return Err(Refusal::Unsafe(found));
     }
-    let prefix = format!("{}/", a.source);
     let files = if is_folder {
         kept.iter()
-            .filter_map(|f| f.path.strip_prefix(&prefix).map(str::to_string))
+            .filter_map(|f| below(&a.source, &f.path).map(str::to_string))
             .collect()
     } else {
         Vec::new()
@@ -144,10 +146,7 @@ fn committed(ctx: &Ctx<'_>, path: &Path, source: &str) -> Result<(Vec<RepoFile>,
         .into_iter()
         .map(|e| RepoFile {
             path: in_repo(&e.rel),
-            text: e
-                .bytes
-                .filter(|b| !b.contains(&0))
-                .and_then(|b| String::from_utf8(b).ok()),
+            text: e.bytes.and_then(repo::text),
         })
         .filter(|f| !ignored.contains(&f.path))
         .collect();
@@ -159,46 +158,37 @@ fn committed(ctx: &Ctx<'_>, path: &Path, source: &str) -> Result<(Vec<RepoFile>,
 
 /// Moves, links, writes the manifest, and commits; puts everything back on
 /// failure. Returns the files kept over an older repository copy.
-fn adopt_all(ctx: &Ctx<'_>, planned: &[Adoption]) -> Result<Vec<Kept>, String> {
+fn adopt_all(ctx: &Ctx<'_>, previews: &[Preview]) -> Result<Vec<Kept>, String> {
     let (repo, home) = (&ctx.place.repo, &ctx.place.home);
-    let before = repo::manifest_text(repo)?;
-    let mut paths: Vec<&str> = planned.iter().map(|a| a.source.as_str()).collect();
-    paths.push(FILE_NAME);
-    let mut done: Vec<(PathBuf, PathBuf)> = Vec::new();
-    let mut undo = Vec::new();
+    let planned: Vec<Adoption> = previews.iter().map(|p| p.adoption.clone()).collect();
+    let sources: Vec<&str> = planned.iter().map(|a| a.source.as_str()).collect();
+    let taken_in: Vec<Link> = previews
+        .iter()
+        .flat_map(|p| p.absorbs.iter().map(|(l, _)| l.clone()))
+        .collect();
     let mut kept = Vec::new();
     let backups = ctx.backups();
-    let result = (|| {
-        let mut text = before.clone();
-        for a in planned {
+    let result = commit_or_put_back(ctx, &sources, &adopt::commit_message(&planned), |undo| {
+        let mut text = without_entries(&repo::manifest_text(repo)?, &taken_in)
+            .map_err(|e| present_edit(&e))?;
+        for p in previews {
+            let a = &p.adoption;
             let (target, source) = (home.join(&a.target), repo.join(&a.source));
-            if !a.absorbs.is_empty() {
-                kept.extend(absorb::take_in(
-                    ctx, &a.absorbs, &source, &backups, &mut undo,
-                )?);
-                for l in &a.absorbs {
-                    text = without_entry(&text, l)
-                        .ok_or("an entry inside it is not in dotfiles.toml")?;
-                }
+            if !p.absorbs.is_empty() {
+                kept.extend(absorb::take_in(ctx, &p.absorbs, &source, &backups, undo)?);
             }
             files::move_to(&target, &source)?;
-            done.push((target.clone(), source.clone()));
+            undo.push(Undo::Adopted {
+                target: target.clone(),
+                source: source.clone(),
+            });
             links::link(&source, &target)?;
             text.push_str(&link_entry(&a.source, &a.target));
         }
-        repo::write_manifest(repo, &text)?;
-        ctx.git().commit(&paths, &adopt::commit_message(planned))
-    })();
-    if let Err(e) = result {
-        for (target, source) in done.iter().rev() {
-            let _ = links::unlink(target);
-            let _ = files::move_to(source, target);
-        }
-        absorb::put_back(&undo);
+        Ok(text)
+    });
+    if result.is_err() {
         backups.tidy();
-        let _ = repo::write_manifest(repo, &before);
-        ctx.git().unstage(&paths);
-        return Err(e);
     }
-    Ok(kept)
+    result.map(|()| kept)
 }

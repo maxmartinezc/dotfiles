@@ -13,6 +13,7 @@ mod present;
 mod system;
 
 use std::env;
+use std::io::{self, IsTerminal};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -26,6 +27,7 @@ use crate::external::{
     BrewCli, External, Launchctl, Launchd, NpmCli, Osascript, PathTools, Sh, Terminal, Unmanaged,
 };
 use crate::outcome::{Outcome, PROGRAM};
+use crate::present::style::Look;
 
 const HELP: &str = include_str!("help.txt");
 
@@ -34,7 +36,7 @@ fn main() -> ExitCode {
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
-    let mut out = Outcome::live();
+    let mut out = Outcome::live(look());
     dispatch(&argv, &mut out);
     ExitCode::from(out.emit())
 }
@@ -79,6 +81,21 @@ fn with_ctx(place: Place, f: impl FnOnce(&Ctx<'_>)) {
         place,
     };
     f(&ctx);
+}
+
+/// How lines print: colors only on a terminal, unless `NO_COLOR` is set or
+/// `TERM` is `dumb`; paths under the real home folder as `~`.
+fn look() -> Look {
+    let wanted = env::var_os("NO_COLOR").is_none_or(|v| v.is_empty())
+        && env::var_os("TERM").is_none_or(|t| t != "dumb");
+    Look {
+        color_out: wanted && io::stdout().is_terminal(),
+        color_err: wanted && io::stderr().is_terminal(),
+        home: env::var_os("HOME")
+            .map(PathBuf::from)
+            .and_then(|h| h.canonicalize().ok())
+            .map(|h| h.to_string_lossy().into_owned()),
+    }
 }
 
 /// The folders to work on: the home from `--home` or `$HOME`; the repository

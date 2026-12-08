@@ -8,6 +8,7 @@ pub mod install;
 pub mod release;
 pub mod status;
 pub mod steps;
+pub mod style;
 pub mod sync;
 pub mod update;
 pub mod watcher;

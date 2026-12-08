@@ -1,5 +1,7 @@
 //! The lines of `repair` before and after linking.
 
+use std::path::Path;
+
 use dotfiles_core::link_plan::{LinkAction, LinkPlan};
 use dotfiles_core::place::Place;
 use dotfiles_core::tools::ToolsReport;
@@ -7,7 +9,7 @@ use dotfiles_core::tools::ToolsReport;
 use crate::commands::Applied;
 use dotfiles_core::manifest::Manifest;
 
-use crate::outcome::Outcome;
+use crate::outcome::{Outcome, PROGRAM};
 
 /// A line per missing tool.
 #[must_use]
@@ -77,6 +79,34 @@ pub fn development_note(place: &Place) -> Outcome {
         place.repo.display(),
         place.live_dir().display()
     )])
+}
+
+/// The files an app had saved over their links, which differ from the
+/// repository's copy: set aside in `backup` (or, in a dry run, to be).
+#[must_use]
+pub fn set_aside(targets: &[&str], backup: Option<&Path>) -> Outcome {
+    let mut out = Outcome::default();
+    for t in targets {
+        let folder = t
+            .rsplit_once('/')
+            .map(|(dir, _)| {
+                format!(" If an app saves it, link its folder instead: {PROGRAM} link ~/{dir}")
+            })
+            .unwrap_or_default();
+        out.say(match backup {
+            None => format!(
+                "Warning: ~/{t} differs from the repository's copy; repair would put the \
+                 repository's back and set yours aside.{folder}"
+            ),
+            Some(b) => format!(
+                "Warning: ~/{t} differed from the repository's copy; yours is in {}. To keep it: \
+                 cp '{}' ~/{t}.{folder}",
+                b.display(),
+                b.join(t).display()
+            ),
+        });
+    }
+    out
 }
 
 /// Where the originals went.

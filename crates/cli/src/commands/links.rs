@@ -6,10 +6,11 @@ use std::path::PathBuf;
 use dotfiles_core::link_plan::{self, LinkAction, LinkPlan, PlannedLink, TargetState};
 use dotfiles_core::manifest::Manifest;
 use dotfiles_core::place::Place;
+use dotfiles_core::status::Replaced;
 
 use crate::error::Error;
 use crate::system::backups::Backups;
-use crate::system::links;
+use crate::system::{files, links};
 
 /// What applying the plan did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -44,6 +45,19 @@ pub fn plan(manifest: &Manifest, place: &Place) -> Result<LinkPlan, Error> {
         });
     }
     Ok(LinkPlan { links: planned })
+}
+
+/// How a regular file where the link should be compares with the repository's
+/// copy, or `None` when no regular file is there.
+pub fn replaced(planned: &PlannedLink) -> Option<Replaced> {
+    if links::state(&planned.target, &planned.source) != TargetState::Other {
+        return None;
+    }
+    Some(if files::same_content(&planned.target, &planned.source) {
+        Replaced::Same
+    } else {
+        Replaced::Differs
+    })
 }
 
 /// This run's changes, to undo them.

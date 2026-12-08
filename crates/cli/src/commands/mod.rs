@@ -1,6 +1,7 @@
 //! The commands. Each reads what it needs, asks the core what to do, and does
 //! it: straight-line code that decides nothing itself.
 
+mod absorb;
 mod adopt;
 mod check;
 mod diff;
@@ -20,6 +21,7 @@ mod watcher;
 #[cfg(test)]
 mod tests;
 
+pub use absorb::{Inner, Kept};
 pub use adopt::Preview;
 pub use init::LiveCheckout;
 pub use links::Applied;

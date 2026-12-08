@@ -56,25 +56,26 @@ pub fn report(ctx: &Ctx<'_>, manifest: &Manifest, facts: &RunFacts) -> Result<St
     // None: not checked, for an alternate home.
     let steps = (sets_up || manifest.steps.is_empty())
         .then(|| manifest.steps.iter().filter_map(|s| step(ctx, s)).collect());
-    let todos = if sets_up {
+    // The plan keeps the manifest's order, so each link pairs with its entry.
+    let links: Vec<LinkStatus> = manifest
+        .links
+        .iter()
+        .zip(&plan.links)
+        .map(|(entry, planned)| LinkStatus {
+            target: planned.target_rel.clone(),
+            source: entry.source.clone(),
+            linked: planned.action == LinkAction::Keep,
+            replaced: links::replaced(planned),
+        })
+        .collect();
+    let mut todos = status::replaced(&links);
+    if sets_up {
         let exists = |p: &str| fs_links::exists(&place.home.join(p));
-        status::todos(manifest, &source, facts, found, exists)
-    } else {
-        Vec::new()
-    };
+        todos.splice(0..0, status::todos(manifest, &source, facts, found, exists));
+    }
     Ok(StatusReport::Machine {
         source,
-        // The plan keeps the manifest's order, so each link pairs with its entry.
-        links: manifest
-            .links
-            .iter()
-            .zip(&plan.links)
-            .map(|(entry, planned)| LinkStatus {
-                target: planned.target_rel.clone(),
-                source: entry.source.clone(),
-                linked: planned.action == LinkAction::Keep,
-            })
-            .collect(),
+        links,
         tools,
         steps,
         watcher: watcher::state(ctx, manifest.watcher_default),

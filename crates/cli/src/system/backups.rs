@@ -3,6 +3,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use super::files::remove_empty;
+
 /// Moves originals under the backup folder, keeping their path below home.
 pub struct Backups {
     home: PathBuf,
@@ -20,20 +22,6 @@ impl Backups {
     }
 }
 
-fn remove_empty(dir: &Path) -> bool {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return false;
-    };
-    let mut empty = true;
-    for e in entries.flatten() {
-        let is_dir = e.file_type().is_ok_and(|t| t.is_dir());
-        if !(is_dir && remove_empty(&e.path())) {
-            empty = false;
-        }
-    }
-    empty && fs::remove_dir(dir).is_ok()
-}
-
 impl Backups {
     /// This run's backup folder.
     pub fn folder(&self) -> PathBuf {
@@ -45,9 +33,15 @@ impl Backups {
     /// # Errors
     /// The file system's message.
     pub fn save(&self, path: &Path) -> Result<PathBuf, String> {
-        let saved = self
-            .folder
-            .join(path.strip_prefix(&self.home).unwrap_or(path));
+        self.save_as(path, path.strip_prefix(&self.home).unwrap_or(path))
+    }
+
+    /// Moves `path` into the backup folder at `place`, a path below home.
+    ///
+    /// # Errors
+    /// The file system's message.
+    pub fn save_as(&self, path: &Path, place: &Path) -> Result<PathBuf, String> {
+        let saved = self.folder.join(place);
         if let Some(parent) = saved.parent() {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;

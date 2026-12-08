@@ -45,6 +45,13 @@ Starting from nothing:
 5. `dotfiles sync` saves all of it to your repository, after one `y` (see
    [Syncing](#syncing)).
 
+Some apps save a file by writing a new one over it, which replaces a link to that file with a
+regular file. `status` then says so, and `repair` would put the repository's copy back and
+set yours aside. For such an app, link its folder instead, for example
+`dotfiles link ~/.config/app`: saves inside a linked folder keep landing in the repository.
+Linking a folder takes in the entries already linked inside it; where an app replaced one,
+your newer file is kept and the repository's older copy goes to `~/.dotfiles-backup/`.
+
 To stop managing a file, `dotfiles unlink ~/.zshrc` does the reverse of `link`: it moves the
 file back over its link and removes its `[[link]]` entry. It refuses while a step or check
 rule still uses the file.

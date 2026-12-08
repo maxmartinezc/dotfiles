@@ -2,13 +2,14 @@
 
 use dotfiles_core::changes::{Change, ChangeKind};
 use dotfiles_core::status::{
-    BrewState, LinkStatus, ManualTodo, Source, StatusReport, StepState, StepStatus,
+    BrewState, LinkStatus, Replaced, Source, StatusReport, StepState, StepStatus,
 };
 use dotfiles_core::tools::ToolsReport;
 
 use super::style::{attention, ok, problem, section};
 use super::watcher;
 use crate::outcome::{Outcome, PROGRAM};
+use todo::todo;
 
 /// `1 change`, `2 changes`.
 #[must_use]
@@ -69,22 +70,6 @@ fn step(s: &StepStatus) -> String {
     }
 }
 
-fn todo(t: &ManualTodo) -> String {
-    match t {
-        ManualTodo::Save { changes, .. } => format!(
-            "save the {} with {PROGRAM} sync, or throw them away with {PROGRAM} discard",
-            count(*changes)
-        ),
-        ManualTodo::Manifest(text) => text.clone(),
-        ManualTodo::AllowWatcher => {
-            format!(
-                "if you get no alerts, allow {PROGRAM} under System Settings, Login Items & Extensions"
-            )
-        }
-        ManualTodo::FreshSessions => "open fresh shell and agent sessions".into(),
-    }
-}
-
 /// The width of the label column: the longest label, and at least as wide as
 /// any change's kind, so the change list lines up with the table.
 fn width(rows: &[(String, String)]) -> usize {
@@ -136,8 +121,14 @@ fn links(links: &[LinkStatus]) -> String {
         return ok(&format!("{total} of {total} linked"));
     }
     let sample: Vec<&str> = not_linked.iter().take(3).copied().collect();
+    // Repair would set aside a file an app changed: the to-do says what to do.
+    let next = if links.iter().any(|l| l.replaced == Some(Replaced::Differs)) {
+        "see below".to_string()
+    } else {
+        format!("run: {PROGRAM} repair")
+    };
     attention(&format!(
-        "{} of {total} not linked (e.g. {}); run: {PROGRAM} repair",
+        "{} of {total} not linked (e.g. {}); {next}",
         not_linked.len(),
         sample.join(", ")
     ))
@@ -157,7 +148,12 @@ fn link_list(out: &mut Outcome, links: &[LinkStatus]) {
         out.say(if l.linked {
             format!("  {line}")
         } else {
-            format!("  {}", attention(&format!("{line} (not linked)")))
+            let why = if l.replaced.is_some() {
+                "replaced by a regular file"
+            } else {
+                "not linked"
+            };
+            format!("  {}", attention(&format!("{line} ({why})")))
         });
     }
 }
@@ -276,6 +272,8 @@ fn machine_rows(report: &StatusReport) -> Vec<(String, String)> {
     table.push(("Watcher".into(), watcher::state(*w)));
     table
 }
+
+mod todo;
 
 #[cfg(test)]
 mod tests;

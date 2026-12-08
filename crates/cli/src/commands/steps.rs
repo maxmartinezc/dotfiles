@@ -43,11 +43,11 @@ pub struct StepsReport {
     pub failed: Vec<String>,
     /// Steps skipped because a step they need failed.
     pub blocked: Vec<String>,
-    /// Steps skipped because their files did not change in the update.
+    /// Steps skipped because their files did not change in what sync brought in.
     pub unchanged: Vec<String>,
 }
 
-/// Runs every step. After an update, `since` is HEAD before the pull and a
+/// Runs every step. After sync brings changes in, `since` is HEAD before the pull and a
 /// step runs only when its watched files changed; `None` runs them all.
 pub fn run(
     ctx: &Ctx<'_>,

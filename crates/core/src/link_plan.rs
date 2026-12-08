@@ -21,7 +21,7 @@ pub enum TargetState {
     Other,
 }
 
-/// What install does with one link.
+/// What repair does with one link.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LinkAction {
     /// Already correct; nothing to do.

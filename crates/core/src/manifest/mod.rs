@@ -45,7 +45,7 @@ pub struct Link {
 pub struct Tool {
     /// The command name.
     pub command: String,
-    /// Required tools stop a real install; optional ones only warn.
+    /// Required tools stop a real init or repair; optional ones only warn.
     pub required: bool,
     /// How to get it.
     pub hint: String,
@@ -60,9 +60,9 @@ pub struct Step {
     pub kind: StepKind,
     /// Earlier steps that must not have failed.
     pub needs: Vec<String>,
-    /// Commands that must be on PATH before a real install starts.
+    /// Commands that must be on PATH before a real repair starts.
     pub requires: Vec<String>,
-    /// Repository paths whose change makes the step due after an update.
+    /// Repository paths whose change makes the step due after sync brings changes in.
     pub watch: Vec<String>,
 }
 

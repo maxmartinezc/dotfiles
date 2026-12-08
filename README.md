@@ -54,11 +54,15 @@ rule still uses the file.
 Your repository is all a new (or wiped) Mac needs:
 
 1. Install what your `[[tool]]` entries expect but no step installs, such as apps with
-   their own installers. `install` stops with your hint if a required one is missing.
+   their own installers. `init` stops with your hint if a required one is missing.
 2. Install `dotfiles` (see [Installing](#installing)).
 3. `dotfiles init https://github.com/<you>/my-dotfiles`: it downloads it into `~/.dotfiles`,
-   links everything, runs your setup steps, and installs the watcher.
+   links everything, runs your setup steps, and sets up the watcher.
 4. `dotfiles status` lists what is left to do by hand (your `[[todo]]` entries).
+
+After that, `sync` is the everyday command, and `dotfiles repair` puts things right when
+`status` says something is not set up (a link an app replaced, a failed step), or after you
+edit `dotfiles.toml` by hand.
 
 ## Syncing
 
@@ -70,14 +74,12 @@ path such as `dotfiles diff ~/.claude/settings.json`. Then:
   It asks you to describe the change, suggesting a description from the file names (press
   Enter to use it). It refuses, before doing anything, if a file looks like a secret. If
   the repository has something this Mac does not (an edit on the website, or another Mac),
-  it brings that in and installs it (new links, setup steps) in the same go.
+  it brings that in and sets it up (new links, setup steps) in the same go.
 - `dotfiles discard` throws edits away instead, all or for some paths, after a `y`. What
   `link` and `unlink` did stays.
-- `dotfiles update` only brings in what is new in the repository, and refuses while
-  something is not saved yet.
 
-If the same lines of a file changed both on this Mac and in the repository, `sync` and
-`update` stop without losing anything and say how to combine them.
+If the same lines of a file changed both on this Mac and in the repository, `sync`
+stops without losing anything and say how to combine them.
 
 ## Your Homebrew packages
 
@@ -95,7 +97,7 @@ kind = "brew-bundle"
 file = "Brewfile"
 ```
 
-Run `dotfiles sync` to save both. On each Mac, `install` runs `brew bundle` for any
+Run `dotfiles sync` to save both. `repair` (and `sync`, when the Brewfile changed) runs `brew bundle` for any
 missing package and never upgrades. After installing something new, run the dump again
 with `--force` to refresh the file.
 
@@ -103,51 +105,50 @@ with `--force` to refresh the file.
 
 | command                  | what it does                                                                 |
 |--------------------------|------------------------------------------------------------------------------|
-| `init URL`               | download your repository into `~/.dotfiles`, then `install`                 |
+| `init URL`               | set up a new Mac: download your repository into `~/.dotfiles`, then `repair` |
 | `link PATH...`           | move files from home into the repository and link them back                |
 | `unlink PATH...`         | move linked files back into home and drop their entries                    |
 | `sync`                   | save this Mac's changes to the repository, bring in what is new; one `y`  |
 | `discard [PATH...]`      | throw away edits not saved yet, all or for some paths; one `y`            |
-| `install`                | link every `[[link]]`, run the `[[step]]` entries, install the watcher     |
-| `update`                 | bring in what is new in the repository, then install                       |
-| `status`                 | what is set up on this Mac, what is not saved yet, and what is left to do  |
+| `repair`                 | make this Mac match the repository: links, every `[[step]]`, the watcher   |
+| `status [--links]`       | what is set up on this Mac, what is not saved yet, and what is left to do  |
 | `diff [PATH...]`         | what is not saved yet, all or for `~/` or repository paths                 |
 | `check`                  | audit the repository (manifest, secrets, READMEs; notes home paths); read-only |
 | `watch [on\|off\|30m..8h]` | manage the watcher; with no value, show it                                 |
 
-Options: `--repo DIR`, `--dry-run` (install, init, watch, link, unlink), `--as PATH` (link),
-`--no-watcher` (install, init),
-`--deps` (install, update), and `--home DIR` for isolated testing. Run `dotfiles help`.
+Options: `--repo DIR`, `--dry-run` (repair, init, watch, link, unlink), `--as PATH` (link),
+`--no-watcher` (repair, init), `--links` (status: list every linked file), and `--home DIR`
+for isolated testing. Run `dotfiles help`.
 
 In a terminal, output uses colors: green for what is fine, yellow for what needs you, red
 for what is wrong. Piped output is plain text; set `NO_COLOR=1` to turn colors off.
 
 The repository is `--repo`, else `$DOTFILES_REPO`, else the nearest folder above the
 current one that holds `dotfiles.toml`, else `~/.dotfiles`. So inside a development clone,
-`dotfiles check` and `dotfiles install --dry-run` work on that clone.
+`dotfiles check` and `dotfiles repair --dry-run` work on that clone.
 
 ## `~/.dotfiles` and other copies
 
-Your live files are links into `~/.dotfiles`, so a real `install`, `update`, `link`,
+Your live files are links into `~/.dotfiles`, so a real `init`, `repair`, `link`,
 `unlink`, `sync`, `discard`, or watcher change runs only there. Any other copy of the
 repository (one you develop in, say) is a development copy where a dry run, `status`,
 `check`, and `diff` work but nothing live changes. Nothing is saved to your repository
 without your `y`.
 
 Under the hood `~/.dotfiles` is a plain Git clone on the repository's default branch:
-`sync` commits and pushes, `update` fetches and merges. You can always use Git there
+`sync` commits, fetches, merges, and pushes. You can always use Git there
 directly.
 
-## What install does
+## What repair does
 
 1. Stops if a required `[[tool]]`, or a command a step needs (`brew`, `npm`, `sh`, or its
    `requires`), is missing. Nothing is changed.
 2. Links every entry. Anything in the way is saved under `~/.dotfiles-backup/`; a link that
    points into another dotfiles checkout is repointed. Every link is verified, and a failure
    rolls back everything this run changed.
-3. Runs the setup steps in order (real home only). After `update`, only the steps whose
-   watched files changed run, unless `--deps`.
-4. Installs the watcher, then prints the `status` view. Exits 1 if a step failed or
+3. Runs the setup steps in order (real home only). When `sync` runs it after bringing
+   something in, only the steps whose watched files changed run.
+4. Sets up the watcher, then prints the `status` view. Exits 1 if a step failed or
    something is not set up, 2 on usage errors.
 
 It is idempotent: a second run reports everything as already linked.

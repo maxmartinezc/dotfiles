@@ -63,7 +63,7 @@ fn sync_commits_brings_in_and_pushes_after_one_yes() {
     let text = stdout(&declined);
     for expected in [
         "To save to my-dotfiles (1 change):\n  modified  .zshrc",
-        "In my-dotfiles but not on this Mac yet (1 change), to bring in and install:\n  new       notes",
+        "In my-dotfiles but not on this Mac yet (1 change), to bring in and set up:\n  new       notes",
         "Go ahead? [y/N]",
         "Nothing was changed.",
     ] {

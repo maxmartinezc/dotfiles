@@ -22,7 +22,7 @@ pub fn state(state: WatcherState) -> String {
     let text = match state.preference {
         Some(Preference::Disabled) => format!("turned off ({agent})"),
         None => format!(
-            "no saved choice, so install uses every {} ({agent})",
+            "no saved choice, so repair uses every {} ({agent})",
             state.default
         ),
         Some(Preference::Every(i)) => format!("every {i} ({agent})"),
@@ -30,7 +30,7 @@ pub fn state(state: WatcherState) -> String {
     if state.ok() {
         style::ok(&text)
     } else {
-        style::attention(&format!("{text}; run: {PROGRAM} install"))
+        style::attention(&format!("{text}; run: {PROGRAM} repair"))
     }
 }
 

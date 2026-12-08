@@ -26,16 +26,14 @@ pub enum Command {
     Help,
     /// Show the version.
     Version,
-    /// Clone a repository as the live checkout and install.
+    /// Clone a repository as the live checkout and set this Mac up from it.
     Init(String),
     /// Move files from home into the repository, link them back, and commit.
     Link(Vec<PathBuf>),
     /// Put linked files back in home, drop their entries, and commit.
     Unlink(Vec<PathBuf>),
-    /// Link and set up.
-    Install,
-    /// Pull and install.
-    Update,
+    /// Make this Mac match the repository: link, set up, watcher.
+    Repair,
     /// Save this Mac's changes to the repository and bring in what is new.
     Sync,
     /// Show the state of this Mac.
@@ -59,8 +57,8 @@ pub struct Args {
     pub dry_run: bool,
     /// `--no-watcher`.
     pub no_watcher: bool,
-    /// `--deps`.
-    pub deps: bool,
+    /// `--links` (status): list every link.
+    pub links: bool,
     /// `--home DIR`.
     pub home: Option<PathBuf>,
     /// `--repo DIR`.
@@ -74,16 +72,15 @@ fn applies(cmd: &Command, flag: &str) -> bool {
     match flag {
         "--dry-run" => matches!(
             cmd,
-            C::Install | C::Init(_) | C::Watch(_) | C::Link(_) | C::Unlink(_)
+            C::Repair | C::Init(_) | C::Watch(_) | C::Link(_) | C::Unlink(_)
         ),
         "--as" => matches!(cmd, C::Link(_)),
-        "--no-watcher" => matches!(cmd, C::Install | C::Init(_)),
-        "--deps" => matches!(cmd, C::Install | C::Update),
+        "--no-watcher" => matches!(cmd, C::Repair | C::Init(_)),
+        "--links" => matches!(cmd, C::Status),
         "--home" => matches!(
             cmd,
-            C::Install
+            C::Repair
                 | C::Init(_)
-                | C::Update
                 | C::Status
                 | C::Watch(_)
                 | C::Link(_)
@@ -111,7 +108,7 @@ pub fn parse(argv: &[String]) -> Result<Args, String> {
         command,
         dry_run: false,
         no_watcher: false,
-        deps: false,
+        links: false,
         home: None,
         repo: None,
         as_path: None,
@@ -130,8 +127,7 @@ fn command(it: &mut Words<'_>) -> Result<Command, String> {
     Ok(match it.next().copied() {
         None | Some("help" | "-h" | "--help") => Command::Help,
         Some("version" | "-V" | "--version") => Command::Version,
-        Some("install") => Command::Install,
-        Some("update") => Command::Update,
+        Some("repair") => Command::Repair,
         Some("status") => Command::Status,
         Some("check") => Command::Check,
         Some("sync") => Command::Sync,
@@ -171,9 +167,11 @@ fn command(it: &mut Words<'_>) -> Result<Command, String> {
         Some("watch") => Command::Watch(watch_arg(it)?),
         Some(flag) if flag.starts_with('-') => {
             return Err(format!(
-                "choose a command first, for example: dotfiles install {flag} (see: dotfiles help)"
+                "choose a command first, for example: dotfiles repair {flag} (see: dotfiles help)"
             ));
         }
+        Some("install") => return Err("install is now called repair: dotfiles repair".into()),
+        Some("update") => return Err("update is gone: dotfiles sync brings in what is new".into()),
         Some(other) => return Err(format!("unknown command: {other} (see: dotfiles help)")),
     })
 }
@@ -202,7 +200,7 @@ fn option(args: &mut Args, a: &str, it: &mut Words<'_>) -> Result<(), String> {
     }
     if !matches!(
         a,
-        "--dry-run" | "--no-watcher" | "--deps" | "--home" | "--repo" | "--as"
+        "--dry-run" | "--no-watcher" | "--links" | "--home" | "--repo" | "--as"
     ) {
         return Err(format!("unknown option: {a} (see: dotfiles help)"));
     }
@@ -214,7 +212,7 @@ fn option(args: &mut Args, a: &str, it: &mut Words<'_>) -> Result<(), String> {
     match a {
         "--dry-run" => args.dry_run = true,
         "--no-watcher" => args.no_watcher = true,
-        "--deps" => args.deps = true,
+        "--links" => args.links = true,
         "--as" => {
             let v = it.next().ok_or("--as needs a path in the repository")?;
             args.as_path = Some((*v).to_string());

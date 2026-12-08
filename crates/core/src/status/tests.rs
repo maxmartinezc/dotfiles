@@ -63,8 +63,18 @@ fn counts_problems() {
     };
     let report = StatusReport::Machine {
         source: source(0),
-        links: 2,
-        not_linked: vec![".a".into()],
+        links: vec![
+            LinkStatus {
+                target: ".a".into(),
+                source: "a".into(),
+                linked: false,
+            },
+            LinkStatus {
+                target: ".b".into(),
+                source: "b".into(),
+                linked: true,
+            },
+        ],
         tools: None,
         steps: Some(vec![StepStatus {
             name: "P".into(),

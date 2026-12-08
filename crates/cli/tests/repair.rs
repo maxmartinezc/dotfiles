@@ -13,7 +13,7 @@ fn installs_backs_up_and_repeats_cleanly() {
     let f = Fixture::new();
     write(&f.home().join(".zshrc"), "old\n");
 
-    let dry = f.run_home(&["install", "--dry-run"]);
+    let dry = f.run_home(&["repair", "--dry-run"]);
     assert!(dry.status.success(), "{}", stderr(&dry));
     assert!(
         stdout(&dry).contains("1 to link, 0 to repoint, 1 to back up and link, 0 already linked")
@@ -23,7 +23,7 @@ fn installs_backs_up_and_repeats_cleanly() {
         "dry run changed files"
     );
 
-    let first = f.run_home(&["install"]);
+    let first = f.run_home(&["repair"]);
     assert!(
         first.status.success(),
         "{}{}",
@@ -50,7 +50,7 @@ fn installs_backs_up_and_repeats_cleanly() {
             .is_file()
     );
 
-    let again = f.run_home(&["install"]);
+    let again = f.run_home(&["repair"]);
     assert!(again.status.success());
     assert_eq!(stdout(&again).matches("Already linked").count(), 2);
 
@@ -65,7 +65,7 @@ fn repoints_links_into_another_checkout_without_backup() {
     write(&other.join("dotfiles.toml"), "");
     write(&other.join("shell/zshrc"), "");
     std::os::unix::fs::symlink(other.join("shell/zshrc"), f.home().join(".zshrc")).unwrap();
-    let out = f.run_home(&["install"]);
+    let out = f.run_home(&["repair"]);
     assert!(out.status.success(), "{}", stderr(&out));
     assert!(stdout(&out).contains("Repoint:"));
     assert!(!f.home().join(".dotfiles-backup").exists());
@@ -79,7 +79,7 @@ fn rolls_back_when_a_link_fails() {
     fs::create_dir_all(&locked).unwrap();
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
 
-    let out = f.run_home(&["install"]);
+    let out = f.run_home(&["repair"]);
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
     assert!(stderr(&out).contains("rolled back"), "{}", stderr(&out));
@@ -97,7 +97,7 @@ fn rolls_back_when_a_link_fails() {
 fn refuses_a_real_install_outside_the_live_checkout() {
     let f = Fixture::new();
     let repo = f.repo();
-    let out = f.run(&["install", "--repo", repo.to_str().unwrap()]);
+    let out = f.run(&["repair", "--repo", repo.to_str().unwrap()]);
     assert_eq!(out.status.code(), Some(2));
     assert!(stderr(&out).contains("must run in"), "{}", stderr(&out));
     assert!(fs::symlink_metadata(f.home().join(".zshrc")).is_err());
@@ -110,7 +110,7 @@ fn stops_on_a_broken_manifest() {
         &f.repo().join("dotfiles.toml"),
         "[[link]]\nsource = \"../x\"\ntarget = \"y\"\n",
     );
-    let out = f.run_home(&["install", "--dry-run"]);
+    let out = f.run_home(&["repair", "--dry-run"]);
     assert_eq!(out.status.code(), Some(2));
     assert!(
         stderr(&out).contains("dotfiles.toml: link 1 source"),

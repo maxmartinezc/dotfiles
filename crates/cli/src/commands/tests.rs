@@ -8,7 +8,7 @@ use std::process::Command as Process;
 use dotfiles_core::place::Place;
 use dotfiles_core::plist::WATCH_LABEL;
 
-use super::{Ctx, InstallOptions, install, update, watch};
+use super::{Ctx, RepairOptions, repair, watch};
 use crate::args::WatchArg;
 use crate::error::Error;
 use crate::external::fakes::Fakes;
@@ -104,9 +104,9 @@ impl Mac {
         }
     }
 
-    fn install(&self, opts: &InstallOptions) -> (Outcome, Result<(), Error>) {
+    fn repair(&self, opts: &RepairOptions) -> (Outcome, Result<(), Error>) {
         let mut out = Outcome::default();
-        let result = install::install(&self.ctx(), opts, &mut out);
+        let result = repair::repair(&self.ctx(), opts, &mut out);
         (out, result)
     }
 }
@@ -118,7 +118,7 @@ fn text(out: &Outcome) -> String {
 #[test]
 fn install_sets_up_the_mac() {
     let mac = Mac::new();
-    let (out, result) = mac.install(&InstallOptions::default());
+    let (out, result) = mac.repair(&RepairOptions::default());
     assert_eq!(result, Ok(()), "{}", text(&out));
     assert_eq!(out.code, 0, "{}", text(&out));
     let t = text(&out);
@@ -130,7 +130,7 @@ fn install_sets_up_the_mac() {
         t.contains("Installing srt-pkg@1.2.3 (current: absent)"),
         "{t}"
     );
-    assert!(t.contains("Install complete."), "{t}");
+    assert!(t.contains("Done: this Mac matches the repository."), "{t}");
     assert_eq!(mac.fakes.homebrew.installs.borrow().len(), 1);
     let runs = mac.fakes.scripts.runs.borrow();
     assert_eq!(runs.len(), 1);
@@ -151,7 +151,7 @@ fn install_sets_up_the_mac() {
 fn a_failed_step_blocks_the_steps_that_need_it() {
     let mac = Mac::new();
     *mac.fakes.homebrew.fails.borrow_mut() = true;
-    let (out, result) = mac.install(&InstallOptions::default());
+    let (out, result) = mac.repair(&RepairOptions::default());
     assert_eq!(result, Ok(()));
     assert_eq!(out.code, 1);
     let t = text(&out);
@@ -176,13 +176,13 @@ fn after_an_update_runs_only_changed_steps() {
     let head = mac.ctx().git().head();
     fs::write(mac.repo.join("editor.sh"), "true # changed\n").unwrap();
     git(&mac.repo, &["commit", "-qam", "change the editor setup"]);
-    let (out, _) = mac.install(&InstallOptions {
+    let (out, _) = mac.repair(&RepairOptions {
         since: head,
-        ..InstallOptions::default()
+        ..RepairOptions::default()
     });
     let t = text(&out);
     assert!(
-        t.contains("Unchanged since the last update, skipped: Packages, SRT"),
+        t.contains("Unchanged by what came in, skipped: Packages, SRT"),
         "{t}"
     );
     assert_eq!(mac.fakes.scripts.runs.borrow().len(), 1);
@@ -193,7 +193,7 @@ fn after_an_update_runs_only_changed_steps() {
 fn a_bad_pin_fails_its_step() {
     let mac = Mac::new();
     fs::write(mac.repo.join("srt.txt"), "latest\n").unwrap();
-    let (out, _) = mac.install(&InstallOptions::default());
+    let (out, _) = mac.repair(&RepairOptions::default());
     let t = text(&out);
     assert!(
         t.contains("srt.txt: invalid pinned version 'latest'"),
@@ -206,13 +206,13 @@ fn a_bad_pin_fails_its_step() {
 fn refuses_before_any_change_when_a_tool_is_missing() {
     let mac = Mac::new();
     mac.fakes.tools.missing.borrow_mut().insert("herdr".into());
-    let (_, result) = mac.install(&InstallOptions::default());
+    let (_, result) = mac.repair(&RepairOptions::default());
     assert_eq!(result, Err(Error::ToolsMissing(vec!["herdr".into()])));
     assert!(!mac.home.join(".zshrc").exists());
 
     mac.fakes.tools.missing.borrow_mut().clear();
     mac.fakes.tools.missing.borrow_mut().insert("brew".into());
-    let (_, result) = mac.install(&InstallOptions::default());
+    let (_, result) = mac.repair(&RepairOptions::default());
     assert_eq!(result, Err(Error::StepCommandMissing("brew".into())));
     assert!(!mac.home.join(".zshrc").exists());
 }
@@ -223,20 +223,9 @@ fn a_development_copy_refuses_real_changes() {
     let mut ctx = mac.ctx();
     ctx.place.live_checkout = false;
     let mut out = Outcome::default();
-    let result = install::install(&ctx, &InstallOptions::default(), &mut out);
+    let result = repair::repair(&ctx, &RepairOptions::default(), &mut out);
     assert!(
-        matches!(
-            result,
-            Err(Error::NotLiveCheckout {
-                what: "install",
-                ..
-            })
-        ),
-        "{result:?}"
-    );
-    let result = update::update(&ctx, false, &mut out);
-    assert!(
-        matches!(result, Err(Error::NotLiveCheckout { what: "update", .. })),
+        matches!(result, Err(Error::NotLiveCheckout { what: "repair", .. })),
         "{result:?}"
     );
 }
@@ -244,7 +233,7 @@ fn a_development_copy_refuses_real_changes() {
 #[test]
 fn the_watcher_turns_off_and_announces_each_state_once() {
     let mac = Mac::new();
-    let _ = mac.install(&InstallOptions::default());
+    let _ = mac.repair(&RepairOptions::default());
     let ctx = mac.ctx();
     let mut out = Outcome::default();
     watch::watch(&ctx, WatchArg::Off, false, &mut out).unwrap();

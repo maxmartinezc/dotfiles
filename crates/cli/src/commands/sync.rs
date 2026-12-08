@@ -1,13 +1,13 @@
 //! `dotfiles sync`: save this Mac's changes to the repository online and bring
-//! in (and install) what is new there, in one go after one confirmation.
+//! in (and set up) what is new there, in one go after one confirmation.
 
 use dotfiles_core::audit::{self, RepoFile};
 use dotfiles_core::changes::{self, Change, ChangeKind};
 
-use super::{Ctx, install, require_live, update};
+use super::{Ctx, pull, repair, require_live};
 use crate::error::Error;
 use crate::outcome::Outcome;
-use crate::present::{sync as present, update as present_update};
+use crate::present::{pull as present_pull, sync as present};
 use crate::system::repo;
 
 /// What a sync would do.
@@ -26,7 +26,7 @@ pub struct Plan {
 ///
 /// # Errors
 /// A refusal (outside the live checkout, or a secret in a change), or a
-/// failed fetch, commit, merge (undone), install, or push.
+/// failed fetch, commit, merge (undone), repair, or push.
 pub fn sync(ctx: &Ctx<'_>, out: &mut Outcome) -> Result<(), Error> {
     require_live(ctx, "sync")?;
     if !ctx.git().is_repo() {
@@ -47,14 +47,14 @@ pub fn sync(ctx: &Ctx<'_>, out: &mut Outcome) -> Result<(), Error> {
         record(ctx, &edits)?;
     }
     if !plan.incoming.is_empty() {
-        let pulled = update::pull(ctx)?;
-        out.append(present_update::pulled(&pulled));
+        let pulled = pull::pull(ctx)?;
+        out.append(present_pull::pulled(&pulled));
         let since = pulled.before;
-        install::install(
+        repair::repair(
             ctx,
-            &install::Options {
+            &repair::Options {
                 since,
-                ..install::Options::default()
+                ..repair::Options::default()
             },
             out,
         )?;

@@ -6,14 +6,14 @@ mod check;
 mod diff;
 mod discard;
 mod init;
-mod install;
 mod links;
 mod live;
+mod pull;
 mod release;
+mod repair;
 mod status;
 mod steps;
 mod sync;
-mod update;
 mod watch;
 mod watcher;
 
@@ -22,11 +22,11 @@ mod tests;
 
 pub use adopt::Preview;
 pub use init::LiveCheckout;
-pub use install::Options as InstallOptions;
 pub use links::Applied;
+pub use pull::{Pull, Pulled};
+pub use repair::Options as RepairOptions;
 pub use steps::{StepEvent, StepsReport};
 pub use sync::Plan as SyncPlan;
-pub use update::{Pull, Pulled};
 pub use watcher::{AgentAction, WatcherChange, WatcherReport};
 
 use dotfiles_core::place::Place;
@@ -87,19 +87,18 @@ impl Ctx<'_> {
 
 /// Runs `args`'s command into `out`.
 pub fn run(args: &Args, ctx: &Ctx<'_>, out: &mut Outcome) {
-    let opts = InstallOptions {
+    let opts = RepairOptions {
         dry_run: args.dry_run,
         no_watcher: args.no_watcher,
         since: None,
     };
     let result = match &args.command {
         Command::Init(url) => init::init(ctx, url, &opts, out),
-        Command::Install => install::install(ctx, &opts, out),
+        Command::Repair => repair::repair(ctx, &opts, out),
         Command::Link(paths) => adopt::link(ctx, paths, args.as_path.as_deref(), args.dry_run, out),
         Command::Unlink(paths) => release::unlink(ctx, paths, args.dry_run, out),
         Command::Sync => sync::sync(ctx, out),
-        Command::Update => update::update(ctx, args.deps, out),
-        Command::Status => status::status(ctx, out),
+        Command::Status => status::status(ctx, args.links, out),
         Command::Diff(paths) => diff::diff(ctx, paths, out),
         Command::Discard(paths) => discard::discard(ctx, paths, out),
         Command::Check => check::check(ctx, out),

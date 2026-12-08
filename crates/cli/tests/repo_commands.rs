@@ -63,68 +63,6 @@ fn watch_run_announces_each_state_once() {
 }
 
 #[test]
-fn update_pulls_then_installs() {
-    let f = Fixture::new();
-    let origin = f.dir.path().join("origin.git");
-    git(
-        f.dir.path(),
-        &[
-            "clone",
-            "-q",
-            "--bare",
-            f.repo().to_str().unwrap(),
-            origin.to_str().unwrap(),
-        ],
-    );
-    let live = f.dir.path().join("live");
-    git(
-        f.dir.path(),
-        &[
-            "clone",
-            "-q",
-            origin.to_str().unwrap(),
-            live.to_str().unwrap(),
-        ],
-    );
-    write(&f.repo().join("shell/zshrc"), "export A=3\n");
-    git(&f.repo(), &["commit", "-qam", "change"]);
-    git(
-        &f.repo(),
-        &["push", "-q", origin.to_str().unwrap(), "master"],
-    );
-
-    let home = f.home();
-    let out = f.run(&[
-        "update",
-        "--home",
-        home.to_str().unwrap(),
-        "--repo",
-        live.to_str().unwrap(),
-    ]);
-    assert!(out.status.success(), "{}{}", stdout(&out), stderr(&out));
-    assert!(
-        stdout(&out).contains("Brought in 1 change from origin."),
-        "{}",
-        stdout(&out)
-    );
-    assert_eq!(
-        fs::read_to_string(home.join(".zshrc")).unwrap(),
-        "export A=3\n"
-    );
-
-    write(&live.join("shell/zshrc"), "edited by an app\n");
-    let dirty = f.run(&[
-        "update",
-        "--home",
-        home.to_str().unwrap(),
-        "--repo",
-        live.to_str().unwrap(),
-    ]);
-    assert_eq!(dirty.status.code(), Some(1));
-    assert!(stderr(&dirty).contains("not saved to origin yet"));
-}
-
-#[test]
 fn init_clones_into_the_live_checkout_and_installs() {
     let f = Fixture::new();
     let home = f.home();

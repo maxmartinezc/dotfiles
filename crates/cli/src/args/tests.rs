@@ -7,7 +7,7 @@ fn p(s: &str) -> Result<Args, String> {
 #[test]
 fn parses_commands_and_options() {
     assert_eq!(p("").map(|a| a.command), Ok(Command::Help));
-    let a = p("install --dry-run --home /tmp/h --repo /r").unwrap_or_else(|e| unreachable!("{e}"));
+    let a = p("repair --dry-run --home /tmp/h --repo /r").unwrap_or_else(|e| unreachable!("{e}"));
     assert!(a.dry_run);
     assert_eq!(a.home, Some(PathBuf::from("/tmp/h")));
     assert_eq!(
@@ -26,7 +26,7 @@ fn rejects_bad_usage() {
     assert!(p("--dry-run").is_err_and(|e| e.contains("choose a command")));
     assert!(p("status --dry-run").is_err_and(|e| e.contains("does not apply")));
     assert!(p("watch 2h").is_err());
-    assert!(p("install --home").is_err_and(|e| e.contains("needs a directory")));
+    assert!(p("repair --home").is_err_and(|e| e.contains("needs a directory")));
     assert!(p("frob").is_err_and(|e| e.contains("unknown command")));
     assert!(p("init").is_err());
 }
@@ -49,7 +49,7 @@ fn parses_link_unlink_and_sync() {
         Ok(Command::Unlink(vec!["~/.zshrc".into()]))
     );
     assert!(p("unlink ~/.zshrc --as x").is_err());
-    assert!(p("install --as x").is_err_and(|e| e.contains("does not apply")));
+    assert!(p("repair --as x").is_err_and(|e| e.contains("does not apply")));
     assert_eq!(p("sync").map(|a| a.command), Ok(Command::Sync));
     assert!(p("sync --dry-run").is_err());
 }
@@ -66,4 +66,13 @@ fn parses_diff_with_or_without_paths() {
         p("discard ~/.zshrc --home h").map(|a| a.command),
         Ok(Command::Discard(vec!["~/.zshrc".into()]))
     );
+}
+
+#[test]
+fn links_is_for_status_only() {
+    let a = p("status --links").unwrap_or_else(|e| unreachable!("{e}"));
+    assert!(a.links);
+    assert!(p("repair --links").is_err_and(|e| e.contains("does not apply")));
+    assert!(p("update").is_err_and(|e| e.contains("dotfiles sync")));
+    assert!(p("install").is_err_and(|e| e.contains("dotfiles repair")));
 }

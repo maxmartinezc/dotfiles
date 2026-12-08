@@ -1,9 +1,9 @@
-//! `dotfiles init URL`: clone the live checkout, then install from it.
+//! `dotfiles init URL`: clone the live checkout, then set this Mac up from it.
 
-use super::{Ctx, install};
+use super::{Ctx, repair};
 use crate::error::Error;
 use crate::outcome::Outcome;
-use crate::present::update as present;
+use crate::present::pull as present;
 use dotfiles_core::manifest::{FILE_NAME, STARTER};
 
 use crate::system::{git::Git, links, repo};
@@ -20,15 +20,15 @@ pub enum LiveCheckout {
 }
 
 /// Clones `url` into the live checkout (`ctx.place.repo`), starts a manifest
-/// when the repository has none, then installs; a dry run that would clone
+/// when the repository has none, then repairs; a dry run that would clone
 /// stops there.
 ///
 /// # Errors
-/// [`Error::LiveTaken`], [`Error::CloneFailed`], or the install's error.
+/// [`Error::LiveTaken`], [`Error::CloneFailed`], or the repair's error.
 pub fn init(
     ctx: &Ctx<'_>,
     url: &str,
-    opts: &install::Options,
+    opts: &repair::Options,
     out: &mut Outcome,
 ) -> Result<(), Error> {
     let live = &ctx.place.repo;
@@ -57,5 +57,5 @@ pub fn init(
             .map_err(Error::CloneFailed)?;
         out.append(present::started());
     }
-    install::install(ctx, opts, out)
+    repair::repair(ctx, opts, out)
 }

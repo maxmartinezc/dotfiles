@@ -23,6 +23,17 @@ pub struct Source {
     pub remote: String,
 }
 
+/// One link and whether it is in place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkStatus {
+    /// The path under home.
+    pub target: String,
+    /// The path in the repository.
+    pub source: String,
+    /// True when the target is a link to the source.
+    pub linked: bool,
+}
+
 /// A Brewfile's state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrewState {
@@ -107,10 +118,8 @@ pub enum StatusReport {
     Machine {
         /// The repository.
         source: Source,
-        /// How many links the manifest has.
-        links: usize,
-        /// Targets not linked yet.
-        not_linked: Vec<String>,
+        /// Every link of the manifest, in its order.
+        links: Vec<LinkStatus>,
         /// The tools, when the manifest lists any.
         tools: Option<ToolsReport>,
         /// The checkable steps, or `None` on an alternate home.
@@ -129,13 +138,13 @@ impl StatusReport {
         match self {
             Self::DevelopmentCopy { .. } => 0,
             Self::Machine {
-                not_linked,
+                links,
                 tools,
                 steps,
                 watcher,
                 ..
             } => {
-                usize::from(!not_linked.is_empty())
+                usize::from(links.iter().any(|l| !l.linked))
                     + tools.as_ref().map_or(0, |t| t.missing_required().len())
                     + steps.iter().flatten().filter(|s| !s.ok()).count()
                     + usize::from(!watcher.ok())

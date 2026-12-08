@@ -123,6 +123,15 @@ pub fn parse(argv: &[String]) -> Result<Args, String> {
     Ok(args)
 }
 
+/// The paths right after a command, up to the first option.
+fn paths(it: &mut Words<'_>) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    while let Some(p) = it.next_if(|w| !w.starts_with('-')) {
+        paths.push(PathBuf::from(p));
+    }
+    paths
+}
+
 fn command(it: &mut Words<'_>) -> Result<Command, String> {
     Ok(match it.next().copied() {
         None | Some("help" | "-h" | "--help") => Command::Help,
@@ -132,10 +141,7 @@ fn command(it: &mut Words<'_>) -> Result<Command, String> {
         Some("check") => Command::Check,
         Some("sync") => Command::Sync,
         Some(word @ ("diff" | "discard")) => {
-            let mut paths = Vec::new();
-            while let Some(p) = it.next_if(|w| !w.starts_with('-')) {
-                paths.push(PathBuf::from(p));
-            }
+            let paths = paths(it);
             if word == "diff" {
                 Command::Diff(paths)
             } else {
@@ -143,10 +149,7 @@ fn command(it: &mut Words<'_>) -> Result<Command, String> {
             }
         }
         Some(word @ ("link" | "unlink")) => {
-            let mut paths = Vec::new();
-            while let Some(p) = it.next_if(|w| !w.starts_with('-')) {
-                paths.push(PathBuf::from(p));
-            }
+            let paths = paths(it);
             if paths.is_empty() {
                 return Err(format!(
                     "{word} needs a file or folder, for example: dotfiles {word} ~/.zshrc"

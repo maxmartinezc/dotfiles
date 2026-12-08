@@ -94,7 +94,24 @@ pub fn tilde(path: &Path, home: &Path) -> String {
 /// True when the relative path `inner` is `outer` or inside it.
 #[must_use]
 pub fn at_or_inside(outer: &str, inner: &str) -> bool {
-    inner == outer || inner.starts_with(&format!("{outer}/"))
+    inner == outer || below(outer, inner).is_some()
+}
+
+/// The rest of the relative path `inner` below the folder `outer`; `None`
+/// when it is not inside it (or is `outer` itself).
+#[must_use]
+pub fn below<'a>(outer: &str, inner: &'a str) -> Option<&'a str> {
+    inner.strip_prefix(outer)?.strip_prefix('/')
+}
+
+/// The absolute `path` relative to `home`; `None` when it is not inside it
+/// (or is `home` itself).
+#[must_use]
+pub fn under_home(path: &Path, home: &Path) -> Option<String> {
+    path.strip_prefix(home)
+        .ok()
+        .filter(|rel| !rel.as_os_str().is_empty())
+        .map(|rel| rel.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
@@ -107,6 +124,20 @@ mod tests {
         assert!(at_or_inside(".app", ".app/prefs.json"));
         assert!(!at_or_inside(".app", ".apple/x"));
         assert!(!at_or_inside(".app/x", ".app"));
+        assert_eq!(below(".app", ".app/a/b"), Some("a/b"));
+        assert_eq!(below(".app", ".app"), None);
+        assert_eq!(below(".app", ".apple"), None);
+    }
+
+    #[test]
+    fn under_home_excludes_home_itself() {
+        let home = Path::new("/h");
+        assert_eq!(
+            under_home(Path::new("/h/.zshrc"), home),
+            Some(".zshrc".into())
+        );
+        assert_eq!(under_home(home, home), None);
+        assert_eq!(under_home(Path::new("/elsewhere"), home), None);
     }
 
     #[test]

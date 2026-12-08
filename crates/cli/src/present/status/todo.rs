@@ -2,8 +2,8 @@
 
 use dotfiles_core::status::{ManualTodo, Replaced, folder_to_link};
 
-use super::count;
 use crate::outcome::PROGRAM;
+use crate::present::words::count;
 
 /// One thing to do by hand, in words.
 pub(super) fn todo(t: &ManualTodo) -> String {

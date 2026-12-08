@@ -1,5 +1,6 @@
 //! The audit's findings.
 
+use super::words::plural;
 use dotfiles_core::audit::{Finding, FindingKind};
 use dotfiles_core::manifest::FILE_NAME;
 
@@ -54,7 +55,7 @@ pub fn report((findings, files): &(Vec<Finding>, usize)) -> Outcome {
     match findings.iter().filter(|f| !f.kind.is_note()).count() {
         0 => out.say(format!("Check passed: {files} files")),
         problems => {
-            out.warn(format!("{problems} problem(s) found"));
+            out.warn(format!("{} found", plural(problems, "problem")));
             out.code = 1;
         }
     }

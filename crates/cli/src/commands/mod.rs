@@ -7,8 +7,8 @@ mod check;
 mod diff;
 mod discard;
 mod init;
+mod journal;
 mod links;
-mod live;
 mod pull;
 mod release;
 mod repair;
@@ -21,7 +21,7 @@ mod watcher;
 #[cfg(test)]
 mod tests;
 
-pub use absorb::{Inner, Kept};
+pub use absorb::Kept;
 pub use adopt::Preview;
 pub use init::LiveCheckout;
 pub use links::Applied;
@@ -29,6 +29,8 @@ pub use repair::Options as RepairOptions;
 pub use steps::{StepEvent, StepsReport};
 pub use sync::Plan as SyncPlan;
 pub use watcher::{AgentAction, WatcherChange, WatcherReport};
+
+use std::cell::OnceCell;
 
 use dotfiles_core::place::Place;
 
@@ -52,13 +54,15 @@ pub struct Ctx<'a> {
     pub program: String,
     /// This run's backup folder name.
     pub stamp: String,
+    /// The repository's working tree, made on first use.
+    pub repo_git: OnceCell<Git>,
 }
 
 impl Ctx<'_> {
     /// The repository's working tree.
     #[must_use]
-    pub fn git(&self) -> Git {
-        Git::new(&self.place.repo)
+    pub fn git(&self) -> &Git {
+        self.repo_git.get_or_init(|| Git::new(&self.place.repo))
     }
 
     /// How messages name the repository online, such as `me/my-dotfiles`.
@@ -111,7 +115,20 @@ pub fn run(args: &Args, ctx: &Ctx<'_>, out: &mut Outcome) {
     }
 }
 
-/// Refuses a real change outside the live checkout.
+/// Refuses `what`, a real change, on a development copy of the real home:
+/// real changes run only on the live checkout.
+///
+/// # Errors
+/// [`Error::NotLiveCheckout`], with what the user needs to set it up.
 fn require_live(ctx: &Ctx<'_>, what: &'static str) -> Result<(), Error> {
-    live::require(&ctx.place, &ctx.git(), what)
+    let place = &ctx.place;
+    if !place.is_development_copy() {
+        return Ok(());
+    }
+    Err(Error::NotLiveCheckout {
+        what,
+        live: place.live_dir(),
+        repo: place.repo.clone(),
+        url: ctx.git().remote_url(),
+    })
 }

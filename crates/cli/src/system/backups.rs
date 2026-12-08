@@ -42,10 +42,7 @@ impl Backups {
     /// The file system's message.
     pub fn save_as(&self, path: &Path, place: &Path) -> Result<PathBuf, String> {
         let saved = self.folder.join(place);
-        if let Some(parent) = saved.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
-        }
+        super::files::make_parent(&saved)?;
         fs::rename(path, &saved).map_err(|e| format!("cannot back up {}: {e}", path.display()))?;
         Ok(saved)
     }

@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use crate::changes::Change;
+use crate::link_plan::TargetState;
 use crate::manifest::Manifest;
 use crate::tools::ToolsReport;
 use crate::watcher::WatcherState;
@@ -44,6 +45,22 @@ pub enum LinkState {
     /// A regular file or folder instead of the link, as when an app saves by
     /// writing a new file over its link.
     Replaced(Replaced),
+}
+
+impl LinkState {
+    /// The state of a target found as `at`; `compare` says how a regular file
+    /// there compares with the repository's copy, and runs only for one.
+    #[must_use]
+    pub fn of(at: &TargetState, compare: impl FnOnce() -> Replaced) -> Self {
+        match at {
+            TargetState::Link {
+                resolves_to_source: true,
+                ..
+            } => Self::Linked,
+            TargetState::Other => Self::Replaced(compare()),
+            TargetState::Missing | TargetState::Link { .. } => Self::NotLinked,
+        }
+    }
 }
 
 /// The folder to link instead of `target`, a file an app saves by replacing

@@ -19,8 +19,8 @@ target = ".zshrc"        # path under $HOME; each target may appear once
 
 `repair` makes `~/<target>` a symbolic link to `<repo>/<source>`. Anything else at the
 target is moved to `~/.dotfiles-backup/<time>-<pid>/` first. A link that already points
-into a dotfiles checkout (any folder holding `dotfiles.toml`, or the older `dotfiles.sh`
-plus `links.txt`) is repointed without a backup. Links later removed from the manifest are
+into a dotfiles checkout (any folder holding `dotfiles.toml`) is repointed without a
+backup. Links later removed from the manifest are
 left in place; delete them by hand. `dotfiles link PATH` writes these entries for you, and `dotfiles unlink PATH` removes one
 (moving the file back), keeping the rest of the file and its comments as they are. A
 repository without a `dotfiles.toml` gets a starter one, with no links, from `dotfiles init`.

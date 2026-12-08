@@ -86,6 +86,7 @@ fn with_ctx(place: Place, f: impl FnOnce(&Ctx<'_>)) {
         },
         program: program(),
         stamp: backup_stamp(),
+        repo_git: std::cell::OnceCell::new(),
         place,
     };
     f(&ctx);

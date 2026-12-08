@@ -1,5 +1,6 @@
 use super::*;
 use crate::interval::Interval;
+use crate::link_plan::TargetState;
 use crate::watcher::AgentState;
 
 const MANIFEST: &str = r#"
@@ -120,4 +121,24 @@ fn a_replaced_link_asks_to_link_its_folder() {
     );
     assert_eq!(folder_to_link(".app/prefs.json"), Some(".app"));
     assert_eq!(folder_to_link(".zshrc"), None);
+}
+
+#[test]
+fn a_link_state_compares_only_a_regular_file() {
+    let link = |resolves_to_source| TargetState::Link {
+        dest: "x".into(),
+        resolves_to_source,
+        into_checkout: false,
+    };
+    let never = || unreachable!("only a regular file is compared");
+    assert_eq!(LinkState::of(&link(true), never), LinkState::Linked);
+    assert_eq!(LinkState::of(&link(false), never), LinkState::NotLinked);
+    assert_eq!(
+        LinkState::of(&TargetState::Missing, never),
+        LinkState::NotLinked
+    );
+    assert_eq!(
+        LinkState::of(&TargetState::Other, || Replaced::Same),
+        LinkState::Replaced(Replaced::Same)
+    );
 }

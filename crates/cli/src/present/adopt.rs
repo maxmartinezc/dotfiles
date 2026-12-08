@@ -1,11 +1,12 @@
 //! What `link` did or would do.
 
 use dotfiles_core::adopt::{Adoption, Refusal};
-use dotfiles_core::status::Replaced;
+use dotfiles_core::paths::below;
+use dotfiles_core::status::{LinkState, Replaced};
 
 use super::check::line;
-use super::status::plural;
-use crate::commands::{Inner, Kept, Preview};
+use super::words::plural;
+use crate::commands::{Kept, Preview};
 use crate::outcome::{Outcome, PROGRAM};
 
 /// `~/` and the path under home.
@@ -33,20 +34,20 @@ fn files(p: &Preview) -> String {
 
 /// The path of a taken-in entry inside the folder.
 fn inside<'a>(a: &Adoption, target: &'a str) -> &'a str {
-    target
-        .strip_prefix(&format!("{}/", a.target))
-        .unwrap_or(target)
+    below(&a.target, target).unwrap_or(target)
 }
 
 /// What linking the folder will do with an entry already linked inside it.
-fn note(inner: Inner) -> &'static str {
+fn note(inner: LinkState) -> &'static str {
     match inner {
-        Inner::Linked => "already linked on its own; the folder's link will cover it",
-        Inner::Missing => "not in your home folder; the repository's copy goes into the folder",
-        Inner::Replaced(Replaced::Same) => {
+        LinkState::Linked => "already linked on its own; the folder's link will cover it",
+        LinkState::NotLinked => {
+            "not in your home folder; the repository's copy goes into the folder"
+        }
+        LinkState::Replaced(Replaced::Same) => {
             "already in the repository; the folder's link will cover it"
         }
-        Inner::Replaced(Replaced::Differs) => {
+        LinkState::Replaced(Replaced::Differs) => {
             "changed by an app: your version is kept, the repository's older one goes to the \
              backup"
         }
@@ -70,7 +71,7 @@ pub fn would_link(previews: &[Preview]) -> Outcome {
             continue;
         }
         out.say(format!("{head} ({}):", files(p)));
-        let notes: Vec<(&str, Inner)> = p
+        let notes: Vec<(&str, LinkState)> = p
             .absorbs
             .iter()
             .map(|(l, inner)| (inside(a, &l.target), *inner))

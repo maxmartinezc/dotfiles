@@ -1,5 +1,8 @@
 //! A command's refusal or failure, worded for the command line.
 
+use std::path::Path;
+
+use dotfiles_core::audit::Finding;
 use dotfiles_core::changes::repo_name;
 use dotfiles_core::manifest::FILE_NAME;
 
@@ -18,7 +21,8 @@ pub fn outcome(error: &Error) -> Outcome {
     }
 }
 
-/// The message for `error`, without the program prefix.
+/// The message for `error`, without the program prefix. Every case is worded
+/// here, so a new one cannot print unworded.
 #[must_use]
 pub fn message(error: &Error) -> String {
     match error {
@@ -31,15 +35,7 @@ pub fn message(error: &Error) -> String {
             live,
             repo,
             url,
-        } => format!(
-            "{what} changes this Mac, so it must run in {}, the folder your files link to,\n\
-             but this is {} (another copy). To set up {0}:\n  \
-             {PROGRAM} init {}\n\
-             A dry run, status, check, and diff work here.",
-            live.display(),
-            repo.display(),
-            url.as_deref().unwrap_or("<repository url>"),
-        ),
+        } => not_live(what, live, repo, url.as_deref()),
         Error::MissingSource(p) => format!("missing repository source: {}", p.display()),
         Error::BlockedParent(p) => format!("parent path is not a folder: {}", p.display()),
         Error::ToolsMissing(list) => format!("required tools missing: {}", list.join(" ")),
@@ -50,13 +46,6 @@ pub fn message(error: &Error) -> String {
             format!("linking failed ({r}); changes made in this run were rolled back")
         }
         Error::Watcher(e) => format!("watcher setup failed: {e}"),
-        other => repository(other),
-    }
-}
-
-/// The messages about the repository: downloading, bringing in, saving.
-fn repository(error: &Error) -> String {
-    match error {
         Error::NotARepo(p) => format!(
             "{} is not a dotfiles repository (it has no Git history)",
             p.display()
@@ -67,21 +56,13 @@ fn repository(error: &Error) -> String {
             repo,
             files,
         } => conflict(remote, &repo.display().to_string(), files),
-        Error::LiveTaken { live, url } => {
-            format!(
-                "{} already exists and holds something other than {}; move it away first",
-                live.display(),
-                repo_name(Some(url))
-            )
-        }
+        Error::LiveTaken { live, url } => format!(
+            "{} already exists and holds something other than {}; move it away first",
+            live.display(),
+            repo_name(Some(url))
+        ),
         Error::CloneFailed(e) => format!("could not download the repository: {e}"),
-        Error::SyncRefused(found) => {
-            let lines: Vec<String> = found.iter().map(super::check::line).collect();
-            format!(
-                "these must never be saved to the repository, so nothing was changed: {}",
-                lines.join("; ")
-            )
-        }
+        Error::SyncRefused(found) => sync_refused(found),
         Error::PushFailed(e) => format!("could not save to the repository online: {e}"),
         Error::CommitFailed(e) => format!("could not record the changes: {e}"),
         Error::NotManaged(p) => format!(
@@ -90,13 +71,6 @@ fn repository(error: &Error) -> String {
         ),
         Error::DiffFailed(e) => format!("could not show the changes: {e}"),
         Error::DiscardFailed(e) => format!("could not throw the changes away: {e}"),
-        _ => linking(error),
-    }
-}
-
-/// The messages of `link` and `unlink`.
-fn linking(error: &Error) -> String {
-    match error {
         Error::AdoptRefused { path, why } => {
             format!(
                 "cannot link {}: {}",
@@ -113,8 +87,27 @@ fn linking(error: &Error) -> String {
             )
         }
         Error::ReleaseFailed(e) => format!("unlinking failed ({e}); everything was put back"),
-        _ => format!("{error:?}"),
     }
+}
+
+fn not_live(what: &str, live: &Path, repo: &Path, url: Option<&str>) -> String {
+    format!(
+        "{what} changes this Mac, so it must run in {}, the folder your files link to,\n\
+         but this is {} (another copy). To set up {0}:\n  \
+         {PROGRAM} init {}\n\
+         A dry run, status, check, and diff work here.",
+        live.display(),
+        repo.display(),
+        url.unwrap_or("<repository url>"),
+    )
+}
+
+fn sync_refused(found: &[Finding]) -> String {
+    let lines: Vec<String> = found.iter().map(super::check::line).collect();
+    format!(
+        "these must never be saved to the repository, so nothing was changed: {}",
+        lines.join("; ")
+    )
 }
 
 fn conflict(remote: &str, repo: &str, files: &[String]) -> String {

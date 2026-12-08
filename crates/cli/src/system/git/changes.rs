@@ -3,7 +3,7 @@
 use dotfiles_core::changes::Change;
 
 use super::Git;
-use crate::system::process::{self, git, git_line};
+use crate::system::process;
 
 /// Git's empty tree: the base when the repository online has nothing yet.
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -19,7 +19,7 @@ impl Git {
     /// common commit, nothing at all when the repository online is empty, or
     /// this Mac's last recorded version when there is no repository online.
     fn base(&self) -> String {
-        if let Some(common) = git_line(&self.repo, &["merge-base", "HEAD", &self.upstream()]) {
+        if let Some(common) = self.line(&["merge-base", "HEAD", &self.upstream()]) {
             return common;
         }
         if self.remote_url().is_some() || !self.has_ref("HEAD") {
@@ -32,12 +32,20 @@ impl Git {
     /// or recorded here by `link` or `unlink` but not saved online yet.
     #[must_use]
     pub fn unsaved(&self) -> Vec<Change> {
+        self.unsaved_since(&self.base())
+    }
+
+    /// What [`Git::unsaved`] gives, and each file the repository online
+    /// changed since that same version, read once.
+    #[must_use]
+    pub fn both_ways(&self) -> (Vec<Change>, Vec<Change>) {
         let base = self.base();
-        let mut list = self.name_status(&["diff", "--name-status", "-z", "--no-renames", &base]);
-        let new = git(
-            &self.repo,
-            &["ls-files", "--others", "--exclude-standard", "-z"],
-        );
+        (self.unsaved_since(&base), self.incoming_since(&base))
+    }
+
+    fn unsaved_since(&self, base: &str) -> Vec<Change> {
+        let mut list = self.name_status(&[base]);
+        let new = self.run(&["ls-files", "--others", "--exclude-standard", "-z"]);
         list.extend(
             new.unwrap_or_default()
                 .split('\0')
@@ -47,27 +55,20 @@ impl Git {
         list
     }
 
-    /// Each file the repository online changed since that version.
-    #[must_use]
-    pub fn incoming(&self) -> Vec<Change> {
+    /// Each file the repository online changed since `base`.
+    fn incoming_since(&self, base: &str) -> Vec<Change> {
         let upstream = self.upstream();
         if !self.has_ref(&upstream) {
             return Vec::new();
         }
-        let base = self.base();
-        self.name_status(&[
-            "diff",
-            "--name-status",
-            "-z",
-            "--no-renames",
-            &base,
-            &upstream,
-        ])
+        self.name_status(&[base, &upstream])
     }
 
-    /// `git diff --name-status -z` output as changes.
-    fn name_status(&self, args: &[&str]) -> Vec<Change> {
-        let out = git(&self.repo, args).unwrap_or_default();
+    /// What differs between `revisions`, as changes.
+    fn name_status(&self, revisions: &[&str]) -> Vec<Change> {
+        let mut args = vec!["diff", "--name-status", "-z", "--no-renames"];
+        args.extend(revisions);
+        let out = self.run(&args).unwrap_or_default();
         let fields: Vec<&str> = out.split('\0').filter(|f| !f.is_empty()).collect();
         fields
             .chunks(2)
@@ -83,7 +84,7 @@ impl Git {
     #[must_use]
     pub fn changes(&self) -> Vec<Change> {
         let args = ["status", "--porcelain", "-z", "--untracked-files=all"];
-        let out = git(&self.repo, &args).unwrap_or_default();
+        let out = self.run(&args).unwrap_or_default();
         let mut fields = out.split('\0').filter(|f| !f.is_empty());
         let mut list = Vec::new();
         while let Some(entry) = fields.next() {
@@ -102,11 +103,7 @@ impl Git {
     /// The files a failed merge left in conflict.
     #[must_use]
     pub fn conflicted(&self) -> Vec<String> {
-        git(&self.repo, &["diff", "--name-only", "--diff-filter=U"])
-            .unwrap_or_default()
-            .lines()
-            .map(str::to_string)
-            .collect()
+        Self::lines(self.run(&["diff", "--name-only", "--diff-filter=U"]))
     }
 
     /// Puts `edited` files back as last recorded and deletes the `new` ones.
@@ -115,17 +112,11 @@ impl Git {
     /// Git's failure.
     pub fn discard(&self, edited: &[String], new: &[String]) -> Result<(), String> {
         if !edited.is_empty() {
-            let mut args = vec!["checkout", "HEAD", "--"];
-            args.extend(edited.iter().map(String::as_str));
-            git(&self.repo, &args)?;
+            self.run_on(&["checkout", "HEAD"], edited)?;
         }
         if !new.is_empty() {
-            let mut args = vec!["rm", "-q", "--cached", "--ignore-unmatch", "--"];
-            args.extend(new.iter().map(String::as_str));
-            git(&self.repo, &args)?;
-            let mut args = vec!["clean", "-fq", "--"];
-            args.extend(new.iter().map(String::as_str));
-            git(&self.repo, &args)?;
+            self.run_on(&["rm", "-q", "--cached", "--ignore-unmatch"], new)?;
+            self.run_on(&["clean", "-fq"], new)?;
         }
         Ok(())
     }

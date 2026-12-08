@@ -7,7 +7,7 @@ use crate::commands::LiveCheckout;
 use dotfiles_core::changes::repo_name;
 use dotfiles_core::manifest::FILE_NAME;
 
-use super::status::count;
+use super::words::count;
 
 use crate::outcome::{Outcome, PROGRAM};
 

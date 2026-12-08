@@ -61,15 +61,24 @@ fn collect(path: &Path, rel: &str, read: bool, out: &mut Vec<Entry>) {
     }
 }
 
+/// Creates the folders above `path`.
+///
+/// # Errors
+/// The file system's message.
+pub fn make_parent(path: &Path) -> Result<(), String> {
+    match path.parent() {
+        Some(parent) => fs::create_dir_all(parent)
+            .map_err(|e| format!("cannot create {}: {e}", parent.display())),
+        None => Ok(()),
+    }
+}
+
 /// Moves `from` to `to`, creating `to`'s parent folders.
 ///
 /// # Errors
 /// The file system's message.
 pub fn move_to(from: &Path, to: &Path) -> Result<(), String> {
-    if let Some(parent) = to.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
-    }
+    make_parent(to)?;
     fs::rename(from, to)
         .map_err(|e| format!("cannot move {} to {}: {e}", from.display(), to.display()))
 }

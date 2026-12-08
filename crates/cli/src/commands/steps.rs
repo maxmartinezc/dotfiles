@@ -4,6 +4,7 @@
 use dotfiles_core::manifest::{Manifest, Step, StepKind};
 use dotfiles_core::npm::{is_current, parse_pin};
 
+use dotfiles_core::status::{BrewState, StepState, StepStatus};
 use dotfiles_core::steps::{StepDecision, decide};
 
 use super::Ctx;
@@ -41,10 +42,11 @@ pub enum StepEvent {
 pub struct StepsReport {
     /// Steps that failed.
     pub failed: Vec<String>,
-    /// Steps skipped because a step they need failed.
-    pub blocked: Vec<String>,
     /// Steps skipped because their files did not change in what sync brought in.
     pub unchanged: Vec<String>,
+    /// What running found out about steps that `status` also checks, so the
+    /// closing status need not ask Homebrew or npm again.
+    pub checked: Vec<StepStatus>,
 }
 
 /// Runs every step. After sync brings changes in, `since` is HEAD before the pull and a
@@ -62,17 +64,16 @@ pub fn run(
     let mut stopped: Vec<String> = Vec::new();
     for step in &manifest.steps {
         let name = step.name.clone();
-        match decide(step, &stopped, since.map(|s| changed(&git, step, s))) {
+        match decide(step, &stopped, since.map(|s| changed(git, step, s))) {
             StepDecision::Unchanged => report.unchanged.push(name),
             StepDecision::Blocked { by } => {
                 out.append(event(&StepEvent::Blocked {
                     step: name.clone(),
                     by,
                 }));
-                report.blocked.push(name.clone());
                 stopped.push(name);
             }
-            StepDecision::Run if run_one(ctx, step, brew_done, out) => {
+            StepDecision::Run if run_one(ctx, step, brew_done, out, &mut report.checked) => {
                 brew_done |= matches!(step.kind, StepKind::BrewBundle { .. });
             }
             StepDecision::Run => {
@@ -92,10 +93,22 @@ fn changed(git: &Git, step: &Step, since: &str) -> bool {
             .is_none_or(|files| !files.is_empty())
 }
 
-fn run_one(ctx: &Ctx<'_>, step: &Step, brew_done: bool, out: &mut Outcome) -> bool {
+fn run_one(
+    ctx: &Ctx<'_>,
+    step: &Step,
+    brew_done: bool,
+    out: &mut Outcome,
+    checked: &mut Vec<StepStatus>,
+) -> bool {
     let place = &ctx.place;
+    let mut seen = |state| {
+        checked.push(StepStatus {
+            name: step.name.clone(),
+            state,
+        });
+    };
     match &step.kind {
-        StepKind::BrewBundle { file } => brew(ctx, file, out),
+        StepKind::BrewBundle { file } => brew(ctx, file, out, &mut seen),
         StepKind::Script { run } => {
             let (repo, home) = (place.repo.to_string_lossy(), place.home.to_string_lossy());
             let mut env = vec![
@@ -113,14 +126,29 @@ fn run_one(ctx: &Ctx<'_>, step: &Step, brew_done: bool, out: &mut Outcome) -> bo
             package,
             version_file,
             command,
-        } => npm(ctx, package, version_file, command.as_deref(), out),
+        } => npm(
+            ctx,
+            Npm {
+                package,
+                version_file,
+                command: command.as_deref(),
+            },
+            out,
+            &mut seen,
+        ),
     }
 }
 
-fn brew(ctx: &Ctx<'_>, file: &str, out: &mut Outcome) -> bool {
+/// Installs what the Brewfile `file` lists. When nothing was missing, that
+/// is `seen`; after an install, the closing status checks again.
+fn brew(ctx: &Ctx<'_>, file: &str, out: &mut Outcome, seen: &mut impl FnMut(StepState)) -> bool {
     let path = ctx.place.repo.join(file);
     if ctx.ext.homebrew.satisfied(&path) {
         out.append(event(&StepEvent::BrewSatisfied { file: file.into() }));
+        seen(StepState::Brew {
+            file: file.into(),
+            state: BrewState::Satisfied,
+        });
         return true;
     }
     out.append(event(&StepEvent::BrewInstalling { file: file.into() }));
@@ -136,12 +164,24 @@ pub fn pinned(repo: &std::path::Path, file: &str) -> Result<String, String> {
     parse_pin(&String::from_utf8_lossy(&bytes))
 }
 
+/// An `npm-global` step's settings.
+struct Npm<'a> {
+    package: &'a str,
+    version_file: &'a str,
+    command: Option<&'a str>,
+}
+
+/// Installs the pinned version when another is installed; what it then
+/// finds installed is `seen`.
 fn npm(
     ctx: &Ctx<'_>,
-    package: &str,
-    version_file: &str,
-    command: Option<&str>,
+    Npm {
+        package,
+        version_file,
+        command,
+    }: Npm<'_>,
     out: &mut Outcome,
+    seen: &mut impl FnMut(StepState),
 ) -> bool {
     let wanted = match pinned(&ctx.place.repo, version_file) {
         Ok(v) => v,
@@ -174,6 +214,11 @@ fn npm(
     };
     let command_found = command.is_none_or(|c| ctx.ext.tools.found(c));
     let ok = is_current(installed.as_deref(), &wanted, command_found);
+    seen(StepState::Npm {
+        pinned: Ok(wanted),
+        installed,
+        ok,
+    });
     if !ok {
         out.append(event(&StepEvent::NpmUnverified {
             package: package.into(),

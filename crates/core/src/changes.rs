@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use crate::manifest::Manifest;
-use crate::paths::at_or_inside;
+use crate::paths::{at_or_inside, below, under_home};
 
 /// What happened to a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,13 +94,12 @@ pub fn repo_path(path: &Path, home: &Path, repo: &Path, m: &Manifest) -> Option<
     if let Ok(rel) = path.strip_prefix(repo) {
         return Some(rel.to_string_lossy().into_owned());
     }
-    let rel = path.strip_prefix(home).ok()?.to_string_lossy().into_owned();
+    let rel = under_home(path, home)?;
     m.links.iter().find_map(|l| {
         if rel == l.target {
             Some(l.source.clone())
         } else {
-            rel.strip_prefix(&format!("{}/", l.target))
-                .map(|rest| format!("{}/{rest}", l.source))
+            below(&l.target, &rel).map(|rest| format!("{}/{rest}", l.source))
         }
     })
 }

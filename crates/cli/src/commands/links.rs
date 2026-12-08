@@ -47,31 +47,15 @@ pub fn plan(manifest: &Manifest, place: &Place) -> Result<LinkPlan, Error> {
     Ok(LinkPlan { links: planned })
 }
 
-/// How the regular file at `target`, where the link to `source` should be,
-/// compares with the repository's copy.
-pub fn compare(target: &Path, source: &Path) -> Replaced {
-    if files::same_content(target, source) {
-        Replaced::Same
-    } else {
-        Replaced::Differs
-    }
-}
-
-/// How a regular file at `target` compares with `source`; `None` when no
-/// regular file is there.
-pub fn replaced(target: &Path, source: &Path) -> Option<Replaced> {
-    (links::state(target, source) == TargetState::Other).then(|| compare(target, source))
-}
-
-/// What is at a planned link's target. Only a target the plan would back up
-/// can hold a regular file, so only those are looked at again.
-pub fn state(planned: &PlannedLink) -> LinkState {
-    match planned.action {
-        LinkAction::Keep => LinkState::Linked,
-        LinkAction::BackupAndLink => replaced(&planned.target, &planned.source)
-            .map_or(LinkState::NotLinked, LinkState::Replaced),
-        LinkAction::Create | LinkAction::Repoint { .. } => LinkState::NotLinked,
-    }
+/// What is at `target`, where the link to `source` should be.
+pub fn state(target: &Path, source: &Path) -> LinkState {
+    LinkState::of(&links::state(target, source), || {
+        if files::same_content(target, source) {
+            Replaced::Same
+        } else {
+            Replaced::Differs
+        }
+    })
 }
 
 /// This run's changes, to undo them.

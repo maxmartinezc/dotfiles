@@ -101,6 +101,7 @@ impl Mac {
             ext: self.fakes.external(),
             program: "/bin/dotfiles".into(),
             stamp: "s1".into(),
+            repo_git: std::cell::OnceCell::new(),
         }
     }
 
@@ -187,6 +188,19 @@ fn after_an_update_runs_only_changed_steps() {
     );
     assert_eq!(mac.fakes.scripts.runs.borrow().len(), 1);
     assert!(mac.fakes.homebrew.installs.borrow().is_empty());
+}
+
+#[test]
+fn repair_asks_homebrew_once_when_nothing_is_missing() {
+    let mac = Mac::new();
+    *mac.fakes.homebrew.unsatisfied.borrow_mut() = false;
+    let (out, _) = mac.repair(&RepairOptions::default());
+    assert!(
+        text(&out).contains("Done: this Mac matches"),
+        "{}",
+        text(&out)
+    );
+    assert_eq!(*mac.fakes.homebrew.checks.borrow(), 1);
 }
 
 #[test]

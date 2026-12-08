@@ -67,7 +67,7 @@ pub fn sync(ctx: &Ctx<'_>, out: &mut Outcome) -> Result<(), Error> {
 fn plan(ctx: &Ctx<'_>) -> Result<Plan, Error> {
     let git = ctx.git();
     git.fetch().map_err(Error::FetchFailed)?;
-    let changes = git.unsaved();
+    let (changes, incoming) = git.both_ways();
     let files: Vec<RepoFile> = changes
         .iter()
         .filter(|c| c.kind != ChangeKind::Deleted)
@@ -80,7 +80,7 @@ fn plan(ctx: &Ctx<'_>) -> Result<Plan, Error> {
     Ok(Plan {
         changes,
         recorded: !ahead(ctx).is_empty(),
-        incoming: git.incoming(),
+        incoming,
         remote: ctx.remote(),
     })
 }

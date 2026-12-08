@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use crate::manifest::{Link, Manifest, StepKind};
-use crate::paths::{Anchored, at_or_inside};
+use crate::paths::{Anchored, at_or_inside, under_home};
 
 /// Why a path cannot be unlinked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,7 +16,18 @@ pub enum ReleaseRefusal {
     /// It is not (or no longer) the link to the repository file.
     NotItsLink(String),
     /// Something else in the manifest uses the repository file.
-    UsedBy(String),
+    UsedBy(User),
+}
+
+/// What in the manifest uses a repository path besides its link.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum User {
+    /// The setup step of this name.
+    Step(String),
+    /// The `[check]` rules.
+    CheckRules,
+    /// A `[[check.limit]]`.
+    Limit,
 }
 
 /// Finds the entry linking the absolute `path` under `home`.
@@ -24,13 +35,7 @@ pub enum ReleaseRefusal {
 /// # Errors
 /// A [`ReleaseRefusal`] when the path is not unlinkable.
 pub fn plan(path: &Path, home: &Path, m: &Manifest) -> Result<Link, ReleaseRefusal> {
-    let target = path
-        .strip_prefix(home)
-        .ok()
-        .filter(|rel| !rel.as_os_str().is_empty())
-        .ok_or(ReleaseRefusal::OutsideHome)?
-        .to_string_lossy()
-        .into_owned();
+    let target = under_home(path, home).ok_or(ReleaseRefusal::OutsideHome)?;
     let link = m
         .links
         .iter()
@@ -46,10 +51,10 @@ pub fn plan(path: &Path, home: &Path, m: &Manifest) -> Result<Link, ReleaseRefus
 }
 
 /// Every repository path the manifest uses besides its links, with what uses it.
-fn users(m: &Manifest) -> Vec<(String, String)> {
+fn users(m: &Manifest) -> Vec<(User, String)> {
     let mut out = Vec::new();
     for step in &m.steps {
-        let what = format!("the step '{}'", step.name);
+        let what = User::Step(step.name.clone());
         match &step.kind {
             StepKind::BrewBundle { file } => out.push((what.clone(), file.clone())),
             StepKind::Script {
@@ -66,16 +71,37 @@ fn users(m: &Manifest) -> Vec<(String, String)> {
     }
     let check = &m.check;
     let rules = check.covered.iter().chain(&check.brewfiles);
-    out.extend(rules.map(|p| ("the [check] rules".to_string(), p.clone())));
+    out.extend(rules.map(|p| (User::CheckRules, p.clone())));
     for limit in &check.limits {
-        out.extend(
-            limit
-                .files
-                .iter()
-                .map(|p| ("a [[check.limit]]".to_string(), p.clone())),
-        );
+        out.extend(limit.files.iter().map(|p| (User::Limit, p.clone())));
     }
     out
+}
+
+/// Why the manifest could not be edited.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EditError {
+    /// No `[[link]]` entry for this target was found.
+    NotFound(String),
+    /// The edited manifest no longer parses, or lost other entries.
+    Unsafe,
+}
+
+/// `text` without the `[[link]]` entries of `links`, checked to still parse
+/// with exactly those entries gone.
+///
+/// # Errors
+/// [`EditError`] when an entry is missing or the result is not safe.
+pub fn without_entries(text: &str, links: &[Link]) -> Result<String, EditError> {
+    let before = Manifest::parse(text).map_err(|_| EditError::Unsafe)?;
+    let mut out = text.to_string();
+    for l in links {
+        out = without_entry(&out, l).ok_or_else(|| EditError::NotFound(l.target.clone()))?;
+    }
+    match Manifest::parse(&out) {
+        Ok(m) if m.links.len() + links.len() == before.links.len() => Ok(out),
+        _ => Err(EditError::Unsafe),
+    }
 }
 
 /// `text` without the `[[link]]` entry for `link`: its header, keys, and the
@@ -146,7 +172,7 @@ mod tests {
         assert_eq!(refuse("/h/.bashrc"), ReleaseRefusal::NotLinked);
         assert_eq!(
             refuse("/h/.config/nvim"),
-            ReleaseRefusal::UsedBy("the step 'nvim'".into())
+            ReleaseRefusal::UsedBy(User::Step("nvim".into()))
         );
     }
 
@@ -169,5 +195,21 @@ mod tests {
             target: "x".into(),
         };
         assert_eq!(without_entry(&text, &gone), None);
+    }
+
+    #[test]
+    fn removes_several_entries_or_refuses() {
+        let text = manifest_text();
+        let m = Manifest::parse(&text).unwrap();
+        let out = without_entries(&text, &m.links[..2]).unwrap();
+        assert_eq!(Manifest::parse(&out).unwrap().links.len(), 1, "{out}");
+        let gone = Link {
+            source: "x".into(),
+            target: "x".into(),
+        };
+        assert_eq!(
+            without_entries(&text, &[gone]),
+            Err(EditError::NotFound("x".into()))
+        );
     }
 }

@@ -3,13 +3,14 @@
 //! Everything is checked before anything moves; a failure part way puts
 //! everything back.
 
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use dotfiles_core::manifest::{FILE_NAME, Link, Manifest};
-use dotfiles_core::release::{self, ReleaseRefusal};
+use dotfiles_core::manifest::Link;
+use dotfiles_core::release::{self, ReleaseRefusal, without_entries};
+use dotfiles_core::status::LinkState;
 
-use super::{Ctx, require_live};
+use super::journal::{Undo, commit_or_put_back};
+use super::{Ctx, links as links_plan, require_live};
 use crate::error::Error;
 use crate::outcome::Outcome;
 use crate::present::{adopt::to_save, release as present};
@@ -33,7 +34,7 @@ pub fn unlink(ctx: &Ctx<'_>, paths: &[PathBuf], dry: bool, out: &mut Outcome) ->
             why,
         };
         let link = release::plan(path, home, &manifest).map_err(refused)?;
-        if !points_to(path, &repo.join(&link.source)) {
+        if links_plan::state(path, &repo.join(&link.source)) != LinkState::Linked {
             return Err(refused(ReleaseRefusal::NotItsLink(link.source)));
         }
         if !planned.contains(&link) {
@@ -44,68 +45,31 @@ pub fn unlink(ctx: &Ctx<'_>, paths: &[PathBuf], dry: bool, out: &mut Outcome) ->
         out.append(present::would_unlink(&planned));
         return Ok(());
     }
-    release_all(ctx, &planned, &manifest).map_err(Error::ReleaseFailed)?;
+    release_all(ctx, &planned).map_err(Error::ReleaseFailed)?;
     out.append(present::unlinked(&planned));
     out.append(to_save(&ctx.remote()));
     Ok(())
 }
 
-/// True when `path` is a link that resolves to `source`.
-fn points_to(path: &Path, source: &Path) -> bool {
-    path.is_symlink()
-        && fs::canonicalize(path).ok() == fs::canonicalize(source).ok()
-        && source.exists()
-}
-
-/// The manifest without `planned`'s entries, checked to still parse.
-fn edited(text: &str, planned: &[Link], before: &Manifest) -> Result<String, String> {
-    let mut out = text.to_string();
-    for l in planned {
-        out = release::without_entry(&out, l).ok_or_else(|| {
-            format!(
-                "no [[link]] entry for {} was found in {FILE_NAME}",
-                l.target
-            )
-        })?;
-    }
-    match Manifest::parse(&out) {
-        Ok(m) if m.links.len() + planned.len() == before.links.len() => Ok(out),
-        _ => Err(format!(
-            "{FILE_NAME} could not be edited safely; remove the entries by hand"
-        )),
-    }
-}
-
 /// Moves each source back over its link, writes the manifest, and commits;
 /// puts everything back on failure.
-fn release_all(ctx: &Ctx<'_>, planned: &[Link], manifest: &Manifest) -> Result<(), String> {
+fn release_all(ctx: &Ctx<'_>, planned: &[Link]) -> Result<(), String> {
     let (repo, home) = (&ctx.place.repo, &ctx.place.home);
-    let before = repo::manifest_text(repo)?;
-    let text = edited(&before, planned, manifest)?;
-    let mut paths: Vec<&str> = planned.iter().map(|l| l.source.as_str()).collect();
-    paths.push(FILE_NAME);
-    let mut done: Vec<(PathBuf, PathBuf)> = Vec::new();
-    let result = (|| {
+    let sources: Vec<&str> = planned.iter().map(|l| l.source.as_str()).collect();
+    commit_or_put_back(ctx, &sources, &release::commit_message(planned), |undo| {
+        let text = without_entries(&repo::manifest_text(repo)?, planned)
+            .map_err(|e| present::edit_failed(&e))?;
         for l in planned {
             let (target, source) = (home.join(&l.target), repo.join(&l.source));
             links::unlink(&target)?;
-            done.push((target.clone(), source.clone()));
+            undo.push(Undo::MovedHome {
+                target: target.clone(),
+                source: source.clone(),
+                link: Some(source.clone()),
+            });
             files::move_to(&source, &target)?;
             files::remove_empty_parents(&source, repo);
         }
-        repo::write_manifest(repo, &text)?;
-        ctx.git().commit(&paths, &release::commit_message(planned))
-    })();
-    if let Err(e) = result {
-        for (target, source) in done.iter().rev() {
-            if !source.exists() {
-                let _ = files::move_to(target, source);
-            }
-            let _ = links::link(source, target);
-        }
-        let _ = repo::write_manifest(repo, &before);
-        ctx.git().unstage(&paths);
-        return Err(e);
-    }
-    Ok(())
+        Ok(text)
+    })
 }

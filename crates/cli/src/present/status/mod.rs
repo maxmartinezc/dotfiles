@@ -5,27 +5,13 @@ use dotfiles_core::status::{
     BrewState, LinkState, LinkStatus, Source, StatusReport, StepState, StepStatus,
 };
 use dotfiles_core::tools::ToolsReport;
+use dotfiles_core::watcher::WatcherState;
 
 use super::style::{attention, ok, problem, section};
 use super::watcher;
+use super::words::count;
 use crate::outcome::{Outcome, PROGRAM};
 use todo::todo;
-
-/// `1 change`, `2 changes`.
-#[must_use]
-pub fn count(n: usize) -> String {
-    plural(n, "change")
-}
-
-/// `1 file`, `2 files`: `n` of `noun`, which takes an `s` for more than one.
-#[must_use]
-pub fn plural(n: usize, noun: &str) -> String {
-    if n == 1 {
-        format!("1 {noun}")
-    } else {
-        format!("{n} {noun}s")
-    }
-}
 
 /// The repository's state: saved or not (the list below names where to), and
 /// the branch when unusual.
@@ -225,9 +211,19 @@ pub fn report(report: &StatusReport, show_links: bool) -> Outcome {
             );
             (source, vec![("Source".into(), text)], Some(note), &[][..])
         }
-        StatusReport::Machine { source, todos, .. } => {
-            (source, machine_rows(report), None, todos.as_slice())
-        }
+        StatusReport::Machine {
+            source,
+            links,
+            tools,
+            steps,
+            watcher,
+            todos,
+        } => (
+            source,
+            machine_rows(source, links, tools.as_ref(), steps.as_deref(), *watcher),
+            None,
+            todos.as_slice(),
+        ),
     };
     let width = width(&table);
     let mut out = Outcome::lines(vec![String::new(), section("Status")]);
@@ -248,18 +244,13 @@ pub fn report(report: &StatusReport, show_links: bool) -> Outcome {
 }
 
 /// The rows of the live checkout's (or an alternate home's) status.
-fn machine_rows(report: &StatusReport) -> Vec<(String, String)> {
-    let StatusReport::Machine {
-        source,
-        links,
-        tools: t,
-        steps,
-        watcher: w,
-        ..
-    } = report
-    else {
-        return Vec::new();
-    };
+fn machine_rows(
+    source: &Source,
+    links: &[LinkStatus],
+    t: Option<&ToolsReport>,
+    steps: Option<&[StepStatus]>,
+    w: WatcherState,
+) -> Vec<(String, String)> {
     let mut table = vec![
         (
             "Source".to_string(),
@@ -274,7 +265,7 @@ fn machine_rows(report: &StatusReport) -> Vec<(String, String)> {
         Some(list) => table.extend(list.iter().map(|s| (s.name.clone(), step(s)))),
         None => table.push(("Steps".into(), "not checked for an alternate home".into())),
     }
-    table.push(("Watcher".into(), watcher::state(*w)));
+    table.push(("Watcher".into(), watcher::state(w)));
     table
 }
 

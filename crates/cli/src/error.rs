@@ -3,7 +3,6 @@
 //! Each case carries the facts a message needs; `present::errors` words it.
 //! [`Error::is_usage`] tells a mistake or a refusal before any change (exit 2)
 //! from a failure part way (exit 1).
-use std::fmt;
 use std::path::PathBuf;
 
 use dotfiles_core::adopt::Refusal;
@@ -118,11 +117,3 @@ impl Error {
         )
     }
 }
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{self:?}")
-    }
-}
-
-impl std::error::Error for Error {}

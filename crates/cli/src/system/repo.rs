@@ -43,10 +43,18 @@ pub fn files(repo: &Path) -> Result<Vec<RepoFile>, Error> {
 /// The file at `path`, with its text when it is readable and not binary.
 #[must_use]
 pub fn file(repo: &Path, path: String) -> RepoFile {
-    let text = read(repo, &path)
-        .filter(|bytes| !bytes.contains(&0))
-        .and_then(|bytes| String::from_utf8(bytes).ok());
+    let text = read(repo, &path).and_then(text);
     RepoFile { path, text }
+}
+
+/// `bytes` as text, or `None` when they are binary (or not UTF-8), which the
+/// audit then does not read.
+#[must_use]
+pub fn text(bytes: Vec<u8>) -> Option<String> {
+    if bytes.contains(&0) {
+        return None;
+    }
+    String::from_utf8(bytes).ok()
 }
 
 /// The bytes of `path`.

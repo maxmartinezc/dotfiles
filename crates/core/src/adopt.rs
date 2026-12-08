@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::audit::Finding;
 use crate::manifest::{Link, Manifest};
-use crate::paths::{PathError, at_or_inside, validate_relative};
+use crate::paths::{PathError, at_or_inside, below, under_home, validate_relative};
 
 /// A file or folder to adopt: its place under home and in the repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,13 +66,7 @@ pub fn plan(
     if path.starts_with(live) {
         return Err(Refusal::InsideCheckout);
     }
-    let target = path
-        .strip_prefix(home)
-        .ok()
-        .filter(|rel| !rel.as_os_str().is_empty())
-        .ok_or(Refusal::OutsideHome)?
-        .to_string_lossy()
-        .into_owned();
+    let target = under_home(path, home).ok_or(Refusal::OutsideHome)?;
     let source = chosen.map_or_else(|| target.clone(), str::to_string);
     validate_relative(&source).map_err(Refusal::BadPath)?;
     if m.links.iter().any(|l| l.target == target) {
@@ -105,10 +99,9 @@ pub fn only_absorbed(files: &[String], absorbs: &[Link]) -> bool {
 /// The entries inside the folder `target`, each of which must sit at the same
 /// path below `source` in the repository.
 fn absorbed(target: &str, source: &str, m: &Manifest) -> Result<Vec<Link>, Refusal> {
-    let prefix = format!("{target}/");
     m.links
         .iter()
-        .filter_map(|l| l.target.strip_prefix(&prefix).map(|rel| (l, rel)))
+        .filter_map(|l| below(target, &l.target).map(|rel| (l, rel)))
         .map(|(l, rel)| {
             if l.source == format!("{source}/{rel}") {
                 Ok(l.clone())

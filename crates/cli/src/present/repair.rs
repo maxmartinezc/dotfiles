@@ -57,7 +57,7 @@ pub fn plan(plan: &LinkPlan) -> Outcome {
 #[must_use]
 pub fn dry_run(plan: &LinkPlan, manifest: &Manifest, place: &Place) -> Outcome {
     let mut out = Outcome::default();
-    if place.real_home && !manifest.steps.is_empty() {
+    if place.sets_up_mac() && !manifest.steps.is_empty() {
         let names: Vec<&str> = manifest.steps.iter().map(|s| s.name.as_str()).collect();
         out.say(format!("Would run the setup steps: {}", names.join(", ")));
     }

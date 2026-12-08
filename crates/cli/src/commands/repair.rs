@@ -4,7 +4,7 @@
 use dotfiles_core::audit;
 use dotfiles_core::link_plan::LinkPlan;
 use dotfiles_core::manifest::Manifest;
-use dotfiles_core::status::{LinkState, Replaced, RunFacts};
+use dotfiles_core::status::{LinkState, Replaced, RunFacts, StepStatus};
 use dotfiles_core::tools::{ToolsReport, missing_step_command};
 use dotfiles_core::watcher::Choice;
 
@@ -61,7 +61,7 @@ pub fn repair(ctx: &Ctx<'_>, opts: &Options, out: &mut Outcome) -> Result<(), Er
     let differing: Vec<&str> = plan
         .links
         .iter()
-        .filter(|l| links::state(l) == LinkState::Replaced(Replaced::Differs))
+        .filter(|l| links::state(&l.target, &l.source) == LinkState::Replaced(Replaced::Differs))
         .map(|l| l.target_rel.as_str())
         .collect();
     if opts.dry_run {
@@ -78,20 +78,20 @@ pub fn repair(ctx: &Ctx<'_>, opts: &Options, out: &mut Outcome) -> Result<(), Er
         &place.home,
         applied.backup.as_deref(),
     ));
-    let mut failed = if place.sets_up_mac() {
+    let (mut failed, checked) = if place.sets_up_mac() {
         let report = steps::run(ctx, &manifest, opts.since.as_deref(), out);
         out.append(present_steps::unchanged(&report));
-        report.failed
+        (report.failed, report.checked)
     } else {
         out.append(present::steps_skipped(&manifest));
-        Vec::new()
+        (Vec::new(), Vec::new())
     };
     let watch_changed = watcher_step(ctx, &manifest, opts, &mut failed, out);
     let facts = RunFacts {
         linked_now: applied.linked_now,
         watch_changed,
     };
-    finish(ctx, &manifest, &facts, &failed, out)
+    finish(ctx, &manifest, &facts, &failed, &checked, out)
 }
 
 /// The pattern limits only; reads only the files they name.
@@ -150,9 +150,10 @@ fn finish(
     manifest: &Manifest,
     facts: &RunFacts,
     failed: &[String],
+    checked: &[StepStatus],
     out: &mut Outcome,
 ) -> Result<(), Error> {
-    let report = status::report(ctx, manifest, facts)?;
+    let report = status::report(ctx, manifest, facts, checked)?;
     out.append(present_status::report(&report, false));
     if failed.is_empty() && report.problems() == 0 {
         out.say("Done: this Mac matches the repository.");

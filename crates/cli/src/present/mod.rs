@@ -13,3 +13,4 @@ pub mod steps;
 pub mod style;
 pub mod sync;
 pub mod watcher;
+pub mod words;

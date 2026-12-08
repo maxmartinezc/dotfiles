@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use dotfiles_core::interval::{Interval, Preference};
-use dotfiles_core::plist::{self, LEGACY_LABELS, WATCH_LABEL};
+use dotfiles_core::plist::{self, WATCH_LABEL};
 use dotfiles_core::watcher::{AgentState, Choice, Wanted, WatcherState, resolve};
 
 use super::Ctx;
@@ -54,8 +54,6 @@ pub enum WatcherChange {
 pub struct WatcherReport {
     /// True on a dry run.
     pub dry: bool,
-    /// Old agents removed (or that would be).
-    pub legacy: Vec<&'static str>,
     /// The change.
     pub change: WatcherChange,
 }
@@ -112,36 +110,17 @@ pub fn apply(
             let installed = ctx.plists().read(WATCH_LABEL).is_some();
             return Ok(WatcherReport {
                 dry,
-                legacy: Vec::new(),
                 change: WatcherChange::KeptOff { installed },
             });
         }
         Wanted::Off => None,
         Wanted::On(i) => Some(i),
     };
-    let legacy = remove_legacy(ctx, dry);
     let change = match change {
         None => turn_off(ctx, dry)?,
         Some(interval) => turn_on(ctx, interval, dry).map_err(Error::Watcher)?,
     };
-    Ok(WatcherReport {
-        dry,
-        legacy,
-        change,
-    })
-}
-
-fn remove_legacy(ctx: &Ctx<'_>, dry: bool) -> Vec<&'static str> {
-    let found: Vec<&'static str> = LEGACY_LABELS
-        .into_iter()
-        .filter(|l| ctx.plists().read(l).is_some())
-        .collect();
-    if !dry {
-        for label in &found {
-            uninstall(ctx, label);
-        }
-    }
-    found
+    Ok(WatcherReport { dry, change })
 }
 
 fn uninstall(ctx: &Ctx<'_>, label: &str) {

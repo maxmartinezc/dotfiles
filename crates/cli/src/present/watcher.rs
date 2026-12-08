@@ -1,5 +1,6 @@
 //! The watcher's state and changes.
 
+use super::words::plural;
 use std::path::Path;
 
 use dotfiles_core::watcher::{AgentState, Pending, WatcherState};
@@ -38,14 +39,6 @@ pub fn state(state: WatcherState) -> String {
 #[must_use]
 pub fn report(report: &WatcherReport) -> Outcome {
     let mut out = Outcome::default();
-    for label in &report.legacy {
-        let verb = if report.dry {
-            "would remove"
-        } else {
-            "removed"
-        };
-        out.say(format!("Watcher: {verb} the old agent {label}"));
-    }
     match &report.change {
         WatcherChange::KeptOff { installed } => {
             let note = if *installed {
@@ -117,11 +110,11 @@ pub fn pending(p: &Pending, remote: &str) -> String {
     if p.unsaved > 0 {
         parts.push(format!(
             "{} not saved to {remote} yet",
-            super::status::count(p.unsaved)
+            super::words::count(p.unsaved)
         ));
     }
     if p.problems > 0 {
-        parts.push(format!("{} check problem(s)", p.problems));
+        parts.push(plural(p.problems, "check problem"));
     }
     parts.join(", ")
 }

@@ -1,6 +1,7 @@
 //! What `sync` will do, asks, and did.
 
-use super::status::{change, count};
+use super::status::change;
+use super::words::count;
 use crate::commands::SyncPlan;
 use crate::outcome::Outcome;
 

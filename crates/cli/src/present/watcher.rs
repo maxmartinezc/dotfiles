@@ -7,6 +7,7 @@ use dotfiles_core::watcher::{AgentState, Pending, WatcherState};
 use crate::commands::{AgentAction, WatcherChange, WatcherReport};
 use dotfiles_core::interval::{Interval, Preference};
 
+use super::style;
 use crate::outcome::{Outcome, PROGRAM};
 
 /// The watcher's state in words, such as `every 1h (installed and loaded)`.
@@ -27,9 +28,9 @@ pub fn state(state: WatcherState) -> String {
         Some(Preference::Every(i)) => format!("every {i} ({agent})"),
     };
     if state.ok() {
-        text
+        style::ok(&text)
     } else {
-        format!("{text}; run: {PROGRAM} install")
+        style::attention(&format!("{text}; run: {PROGRAM} install"))
     }
 }
 

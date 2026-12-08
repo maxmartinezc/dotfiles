@@ -7,6 +7,8 @@
 
 use std::io::{self, Write};
 
+use crate::present::style::Look;
+
 /// The program name in messages.
 pub const PROGRAM: &str = "dotfiles";
 
@@ -20,14 +22,16 @@ pub struct Outcome {
     /// The exit code.
     pub code: u8,
     live: bool,
+    look: Look,
 }
 
 impl Outcome {
-    /// An outcome that prints each line as it is added.
+    /// An outcome that prints each line as it is added, finished by `look`.
     #[must_use]
-    pub fn live() -> Self {
+    pub fn live(look: Look) -> Self {
         Self {
             live: true,
+            look,
             ..Self::default()
         }
     }
@@ -97,12 +101,12 @@ impl Outcome {
         // reporting: the lines are dropped instead of panicking.
         let mut stdout = io::stdout().lock();
         for line in self.stdout.drain(..) {
-            let _ = writeln!(stdout, "{line}");
+            let _ = writeln!(stdout, "{}", self.look.render(&line, false));
         }
         let _ = stdout.flush();
         let mut stderr = io::stderr().lock();
         for line in self.stderr.drain(..) {
-            let _ = writeln!(stderr, "{line}");
+            let _ = writeln!(stderr, "{}", self.look.render(&line, true));
         }
     }
 }

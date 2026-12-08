@@ -45,7 +45,7 @@ fn status_lists_local_changes_and_diff_shows_them() {
     // Linked but not saved yet: status lists the new files.
     let recorded = run(&f, &live, "status", &[]);
     assert!(
-        stdout(&recorded).contains("4 changes not saved to my-dotfiles yet (run: dotfiles sync)"),
+        stdout(&recorded).contains("4 changes not saved yet"),
         "{}",
         output(&recorded)
     );
@@ -76,18 +76,23 @@ fn status_lists_local_changes_and_diff_shows_them() {
     write(&profile, "{\"a\": 1}\n");
     let st = run(&f, &live, "status", &[]);
     let text = stdout(&st);
+    // Piped: plain text, and the home folder shown as `~`.
+    assert!(!text.contains('\x1b'), "{text}");
     assert!(
-        text.contains("3 changes not saved to my-dotfiles yet"),
+        text.contains(" ~/.dotfiles: 3 changes not saved yet"),
         "{text}"
     );
     assert!(
-        text.contains("Not saved to my-dotfiles yet (see them: dotfiles diff):"),
+        text.contains("── Not saved to my-dotfiles yet (see them: dotfiles diff) ──"),
         "{text}"
     );
-    assert!(text.contains("  modified  .zshrc"), "{text}");
-    assert!(text.contains("  new       .config/app/new.conf"), "{text}");
+    assert!(text.contains("\n  modified  .zshrc\n"), "{text}");
     assert!(
-        text.contains("  modified  Library/Application Support/App/profile.json"),
+        text.contains("\n  new       .config/app/new.conf\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\n  modified  Library/Application Support/App/profile.json\n"),
         "{text}"
     );
 

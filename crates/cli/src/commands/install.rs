@@ -139,7 +139,6 @@ fn finish(
     failed: &[String],
     out: &mut Outcome,
 ) -> Result<(), Error> {
-    out.say("");
     let report = status::report(ctx, manifest, facts)?;
     out.append(present_status::report(&report));
     if failed.is_empty() && report.problems() == 0 {

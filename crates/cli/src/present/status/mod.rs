@@ -4,6 +4,7 @@ use dotfiles_core::changes::{Change, ChangeKind};
 use dotfiles_core::status::{BrewState, ManualTodo, Source, StatusReport, StepState, StepStatus};
 use dotfiles_core::tools::ToolsReport;
 
+use super::style::{attention, ok, problem, section};
 use super::watcher;
 use crate::outcome::{Outcome, PROGRAM};
 
@@ -17,21 +18,21 @@ pub fn count(n: usize) -> String {
     }
 }
 
-/// The repository's state: saved or not, and the branch when unusual.
+/// The repository's state: saved or not (the list below names where to), and
+/// the branch when unusual.
 fn source_state(s: &Source) -> String {
     let state = if s.changes.is_empty() {
-        format!("up to date with {}", s.remote)
+        ok(&format!("up to date with {}", s.remote))
     } else {
-        format!(
-            "{} not saved to {} yet (run: {PROGRAM} sync)",
-            count(s.changes.len()),
-            s.remote
-        )
+        attention(&format!("{} not saved yet", count(s.changes.len())))
     };
     match s.branch.as_deref() {
         Some(b) if b == s.default_branch => state,
-        Some(b) => format!("{state}; on branch {b}, not {}", s.default_branch),
-        None => format!("{state}; on no branch"),
+        Some(b) => format!(
+            "{state}{}",
+            attention(&format!("; on branch {b}, not {}", s.default_branch))
+        ),
+        None => format!("{state}{}", attention("; on no branch")),
     }
 }
 
@@ -40,38 +41,36 @@ fn step(s: &StepStatus) -> String {
         StepState::Brew {
             state: BrewState::NoHomebrew,
             ..
-        } => "Homebrew is not installed".into(),
+        } => problem("Homebrew is not installed"),
         StepState::Brew {
             file,
             state: BrewState::Satisfied,
-        } => format!("{file} satisfied"),
+        } => ok(&format!("{file} satisfied")),
         StepState::Brew {
             file,
             state: BrewState::NotSatisfied,
-        } => {
-            format!("{file} not satisfied; run: {PROGRAM} install")
-        }
-        StepState::Npm { pinned: Err(e), .. } => format!("pin unreadable: {e}"),
+        } => attention(&format!("{file} not satisfied; run: {PROGRAM} install")),
+        StepState::Npm { pinned: Err(e), .. } => problem(&format!("pin unreadable: {e}")),
         StepState::Npm {
             pinned: Ok(v),
             ok: true,
             ..
-        } => format!("{v} installed (pinned)"),
+        } => ok(&format!("{v} installed (pinned)")),
         StepState::Npm {
             pinned: Ok(v),
             installed,
             ..
-        } => format!(
+        } => attention(&format!(
             "{} (pinned: {v}); run: {PROGRAM} install",
             installed.as_deref().unwrap_or("not installed")
-        ),
+        )),
     }
 }
 
 fn todo(t: &ManualTodo) -> String {
     match t {
-        ManualTodo::Save { changes, remote } => format!(
-            "save the {} to {remote} with {PROGRAM} sync, or throw them away with {PROGRAM} discard",
+        ManualTodo::Save { changes, .. } => format!(
+            "save the {} with {PROGRAM} sync, or throw them away with {PROGRAM} discard",
             count(*changes)
         ),
         ManualTodo::Manifest(text) => text.clone(),
@@ -84,8 +83,17 @@ fn todo(t: &ManualTodo) -> String {
     }
 }
 
-fn rows(rows: &[(String, String)]) -> Vec<String> {
-    let width = rows.iter().map(|(l, _)| l.len()).max().unwrap_or(0);
+/// The width of the label column: the longest label, and at least as wide as
+/// any change's kind, so the change list lines up with the table.
+fn width(rows: &[(String, String)]) -> usize {
+    rows.iter()
+        .map(|(l, _)| l.len())
+        .chain([KIND_WIDTH])
+        .max()
+        .unwrap_or(KIND_WIDTH)
+}
+
+fn rows(rows: &[(String, String)], width: usize) -> Vec<String> {
     rows.iter()
         .map(|(l, t)| format!("  {l:<width$}  {t}"))
         .collect()
@@ -95,16 +103,16 @@ fn tools(t: &ToolsReport) -> String {
     let found = if t.found.is_empty() {
         "none found".to_string()
     } else {
-        t.found.join(", ")
+        ok(&t.found.join(", "))
     };
     let missing: Vec<String> = t
         .missing
         .iter()
         .map(|m| {
             if m.required {
-                format!("{} is required ({})", m.command, m.hint)
+                problem(&format!("{} is required ({})", m.command, m.hint))
             } else {
-                format!("{} not found (optional)", m.command)
+                attention(&format!("{} not found (optional)", m.command))
             }
         })
         .collect();
@@ -117,74 +125,94 @@ fn tools(t: &ToolsReport) -> String {
 
 fn links(total: usize, not_linked: &[String]) -> String {
     if not_linked.is_empty() {
-        return format!("{total} of {total} linked");
+        return ok(&format!("{total} of {total} linked"));
     }
     let sample: Vec<&str> = not_linked.iter().take(3).map(String::as_str).collect();
-    format!(
+    attention(&format!(
         "{} of {total} not linked (e.g. {}); run: {PROGRAM} install",
         not_linked.len(),
         sample.join(", ")
-    )
+    ))
 }
 
 /// The most changes `status` lists.
 const LISTED: usize = 10;
 
+/// The width of a change's kind, the longest being `modified`.
+const KIND_WIDTH: usize = 8;
+
 /// One change: its kind in a word, then the path.
 #[must_use]
 pub fn change(c: &Change) -> String {
-    let kind = match c.kind {
-        ChangeKind::Modified => "modified",
-        ChangeKind::New => "new",
-        ChangeKind::Deleted => "deleted",
-        ChangeKind::Renamed => "renamed",
-    };
-    format!("  {kind:<8}  {}", c.path)
+    format!("  {}", change_row(c, KIND_WIDTH))
 }
 
-/// The uncommitted changes under the status table, when there are any.
-fn changes(out: &mut Outcome, s: &Source) {
+/// One change, its kind padded to `width`.
+fn change_row(c: &Change, width: usize) -> String {
+    let (kind, paint): (&str, fn(&str) -> String) = match c.kind {
+        ChangeKind::Modified => ("modified", attention),
+        ChangeKind::New => ("new", ok),
+        ChangeKind::Deleted => ("deleted", problem),
+        ChangeKind::Renamed => ("renamed", attention),
+    };
+    format!("{}  {}", paint(&format!("{kind:<width$}")), c.path)
+}
+
+/// The changes not saved yet, when there are any.
+fn changes(out: &mut Outcome, s: &Source, width: usize) {
     if s.changes.is_empty() {
         return;
     }
-    out.say(format!(
-        "Not saved to {} yet (see them: {PROGRAM} diff):",
+    out.say("");
+    out.say(section(&format!(
+        "Not saved to {} yet (see them: {PROGRAM} diff)",
         s.remote
-    ));
-    out.stdout.extend(s.changes.iter().take(LISTED).map(change));
+    )));
+    out.stdout.extend(
+        s.changes
+            .iter()
+            .take(LISTED)
+            .map(|c| format!("  {}", change_row(c, width))),
+    );
     if s.changes.len() > LISTED {
         out.say(format!("  ... and {} more", s.changes.len() - LISTED));
     }
 }
 
-/// The status view.
+/// The status view: the table, then the changes not saved yet and what is
+/// left to do by hand, when there are any; a blank line before and after, so
+/// it stands apart from the shell prompts.
 #[must_use]
 pub fn report(report: &StatusReport) -> Outcome {
-    let mut out = Outcome::lines(vec!["Status".into()]);
-    match report {
+    let (source, table, note, todos) = match report {
         StatusReport::DevelopmentCopy { source, live } => {
             let text = format!(
                 "{}: a development copy, {}",
                 source.repo.display(),
                 source_state(source)
             );
-            out.stdout.extend(rows(&[("Source".into(), text)]));
-            out.say(format!(
+            let note = format!(
                 "  Live files use {}; run `{PROGRAM} status` there to see this Mac.",
                 live.display()
-            ));
-            changes(&mut out, source);
+            );
+            (source, vec![("Source".into(), text)], Some(note), &[][..])
         }
         StatusReport::Machine { source, todos, .. } => {
-            out.stdout.extend(rows(&machine_rows(report)));
-            changes(&mut out, source);
-            if !todos.is_empty() {
-                out.say("To do by hand:");
-                out.stdout
-                    .extend(todos.iter().map(|t| format!("  - {}", todo(t))));
-            }
+            (source, machine_rows(report), None, todos.as_slice())
         }
+    };
+    let width = width(&table);
+    let mut out = Outcome::lines(vec![String::new(), section("Status")]);
+    out.stdout.extend(rows(&table, width));
+    out.stdout.extend(note);
+    changes(&mut out, source, width);
+    if !todos.is_empty() {
+        out.say("");
+        out.say(section("To do by hand"));
+        out.stdout
+            .extend(todos.iter().map(|t| format!("  - {}", attention(&todo(t)))));
     }
+    out.say("");
     out
 }
 
@@ -219,3 +247,6 @@ fn machine_rows(report: &StatusReport) -> Vec<(String, String)> {
     table.push(("Watcher".into(), watcher::state(*w)));
     table
 }
+
+#[cfg(test)]
+mod tests;

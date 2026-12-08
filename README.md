@@ -119,6 +119,9 @@ Options: `--repo DIR`, `--dry-run` (install, init, watch, link, unlink), `--as P
 `--no-watcher` (install, init),
 `--deps` (install, update), and `--home DIR` for isolated testing. Run `dotfiles help`.
 
+In a terminal, output uses colors: green for what is fine, yellow for what needs you, red
+for what is wrong. Piped output is plain text; set `NO_COLOR=1` to turn colors off.
+
 The repository is `--repo`, else `$DOTFILES_REPO`, else the nearest folder above the
 current one that holds `dotfiles.toml`, else `~/.dotfiles`. So inside a development clone,
 `dotfiles check` and `dotfiles install --dry-run` work on that clone.

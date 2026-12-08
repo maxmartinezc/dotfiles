@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use dotfiles_core::changes::{Change, ChangeKind};
 use dotfiles_core::interval::Interval;
 use dotfiles_core::status::{
-    BrewState, LinkStatus, ManualTodo, Source, StatusReport, StepState, StepStatus,
+    BrewState, LinkStatus, ManualTodo, Replaced, Source, StatusReport, StepState, StepStatus,
 };
 use dotfiles_core::watcher::{AgentState, WatcherState};
 
@@ -32,11 +32,13 @@ fn machine(changes: Vec<Change>) -> StatusReport {
                 target: ".zshrc".into(),
                 source: "shell/zshrc".into(),
                 linked: true,
+                replaced: None,
             },
             LinkStatus {
                 target: ".config/app".into(),
                 source: ".config/app".into(),
                 linked: true,
+                replaced: None,
             },
         ],
         tools: None,
@@ -148,5 +150,35 @@ fn lists_every_link_on_request_marking_the_missing_ones() {
     assert!(
         !plain.iter().any(|l| l.starts_with("── Links ")),
         "{plain:?}"
+    );
+}
+
+#[test]
+fn a_replaced_link_points_to_its_folder_not_to_repair() {
+    let mut report = machine(Vec::new());
+    if let StatusReport::Machine { links, todos, .. } = &mut report {
+        links[1].linked = false;
+        links[1].replaced = Some(Replaced::Differs);
+        *todos = dotfiles_core::status::replaced(links);
+    }
+    let text = shown(&super::report(&report, true).stdout);
+    assert!(
+        text.contains(
+            &"  Links              1 of 2 not linked (e.g. .config/app); see below".to_string()
+        ),
+        "{text:?}"
+    );
+    assert!(
+        text.contains(&"  ~/.config/app (replaced by a regular file)".to_string()),
+        "{text:?}"
+    );
+    assert!(
+        text.contains(
+            &"  - ~/.config/app is no longer a link: an app replaced it with a regular file that \
+              differs from the repository's. Link its folder instead, which keeps yours and \
+              survives the app's saves (if the folder is only that app's): dotfiles link ~/.config"
+                .to_string()
+        ),
+        "{text:?}"
     );
 }

@@ -32,6 +32,19 @@ pub struct LinkStatus {
     pub source: String,
     /// True when the target is a link to the source.
     pub linked: bool,
+    /// A regular file or folder is there instead of the link, as when an app
+    /// saves by writing a new file over its link.
+    pub replaced: Option<Replaced>,
+}
+
+/// How a regular file found where a link should be compares with the
+/// repository's copy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Replaced {
+    /// The same content: putting the link back loses nothing.
+    Same,
+    /// Different content: putting the link back would set it aside.
+    Differs,
 }
 
 /// A Brewfile's state.
@@ -102,6 +115,34 @@ pub enum ManualTodo {
     AllowWatcher,
     /// Open fresh shells and agent sessions.
     FreshSessions,
+    /// A link was replaced by a regular file.
+    Replaced {
+        /// The path under home.
+        target: String,
+        /// The path in the repository.
+        source: String,
+        /// How it compares with the repository's copy.
+        how: Replaced,
+        /// The folder to link instead, so the app's saves keep it linked;
+        /// `None` for a file right in the home folder.
+        folder: Option<String>,
+    },
+}
+
+/// What to do about each link an app replaced with a regular file.
+#[must_use]
+pub fn replaced(links: &[LinkStatus]) -> Vec<ManualTodo> {
+    links
+        .iter()
+        .filter_map(|l| {
+            l.replaced.map(|how| ManualTodo::Replaced {
+                target: l.target.clone(),
+                source: l.source.clone(),
+                how,
+                folder: l.target.rsplit_once('/').map(|(dir, _)| dir.to_string()),
+            })
+        })
+        .collect()
 }
 
 /// The status of this Mac.

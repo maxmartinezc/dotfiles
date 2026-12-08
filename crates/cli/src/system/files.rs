@@ -63,6 +63,33 @@ pub fn move_to(from: &Path, to: &Path) -> Result<(), String> {
         .map_err(|e| format!("cannot move {} to {}: {e}", from.display(), to.display()))
 }
 
+/// Removes `dir` and the folders in it when they hold no files; true when
+/// `dir` is gone.
+pub fn remove_empty(dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    let mut empty = true;
+    for e in entries.flatten() {
+        let is_dir = e.file_type().is_ok_and(|t| t.is_dir());
+        if !(is_dir && remove_empty(&e.path())) {
+            empty = false;
+        }
+    }
+    empty && fs::remove_dir(dir).is_ok()
+}
+
+/// Whether the files at `a` and `b` hold the same bytes (folders: the same
+/// files with the same bytes).
+#[must_use]
+pub fn same_content(a: &Path, b: &Path) -> bool {
+    let (x, y) = (walk(a), walk(b));
+    x.len() == y.len()
+        && x.iter()
+            .zip(&y)
+            .all(|(p, q)| p.rel == q.rel && p.bytes.is_some() && p.bytes == q.bytes)
+}
+
 /// Removes the empty folders above `path`, up to (not including) `stop`.
 pub fn remove_empty_parents(path: &Path, stop: &Path) {
     let mut dir = path.parent();

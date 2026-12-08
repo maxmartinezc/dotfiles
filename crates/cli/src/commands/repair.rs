@@ -4,7 +4,7 @@
 use dotfiles_core::audit;
 use dotfiles_core::link_plan::LinkPlan;
 use dotfiles_core::manifest::Manifest;
-use dotfiles_core::status::RunFacts;
+use dotfiles_core::status::{Replaced, RunFacts};
 use dotfiles_core::tools::{ToolsReport, missing_step_command};
 use dotfiles_core::watcher::Choice;
 
@@ -58,7 +58,14 @@ pub fn repair(ctx: &Ctx<'_>, opts: &Options, out: &mut Outcome) -> Result<(), Er
     }
     out.append(present::warnings(&limit_warnings(ctx, &manifest)));
     out.append(present::plan(&plan));
+    let differing: Vec<&str> = plan
+        .links
+        .iter()
+        .filter(|l| links::replaced(l) == Some(Replaced::Differs))
+        .map(|l| l.target_rel.as_str())
+        .collect();
     if opts.dry_run {
+        out.append(present::set_aside(&differing, None));
         return preview(ctx, &manifest, &plan, opts, out);
     }
     if let Some(c) = missing_step_command(&manifest, found).filter(|_| place.sets_up_mac()) {
@@ -66,6 +73,7 @@ pub fn repair(ctx: &Ctx<'_>, opts: &Options, out: &mut Outcome) -> Result<(), Er
     }
     let applied = links::apply(&plan, &ctx.backups())?;
     out.append(present::applied(&applied));
+    out.append(present::set_aside(&differing, applied.backup.as_deref()));
     let mut failed = if place.sets_up_mac() {
         let report = steps::run(ctx, &manifest, opts.since.as_deref(), out);
         out.append(present_steps::unchanged(&report));

@@ -7,7 +7,9 @@ Commands:
   init URL          Set up a new Mac: download your repository into ~/.dotfiles, then
                     repair. A repository without dotfiles.toml gets a starter one
   link PATH...      Move files or folders from your home folder into the repository at the
-                    same path, link them back, and add their [[link]] entries. Refuses secrets
+                    same path, link them back, and add their [[link]] entries. Refuses secrets.
+                    A folder takes in the entries linked inside it (link the folder of an
+                    app that saves by replacing its file)
   unlink PATH...    The reverse: move linked files back into home and remove their entries
   sync              Save this Mac's changes to the repository, and bring in (and set up)
                     what is new there; all after one y. Setup steps run only when what

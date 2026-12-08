@@ -68,11 +68,13 @@ fn counts_problems() {
                 target: ".a".into(),
                 source: "a".into(),
                 linked: false,
+                replaced: None,
             },
             LinkStatus {
                 target: ".b".into(),
                 source: "b".into(),
                 linked: true,
+                replaced: None,
             },
         ],
         tools: None,
@@ -92,4 +94,36 @@ fn counts_problems() {
         live: "/h/.dotfiles".into(),
     };
     assert_eq!(dev.problems(), 0);
+}
+
+#[test]
+fn a_replaced_link_asks_to_link_its_folder() {
+    let link = |target: &str, replaced| LinkStatus {
+        target: target.into(),
+        source: target.into(),
+        linked: false,
+        replaced,
+    };
+    let todos = replaced(&[
+        link(".app/prefs.json", Some(Replaced::Differs)),
+        link(".zshrc", Some(Replaced::Same)),
+        link(".gone", None),
+    ]);
+    assert_eq!(
+        todos,
+        vec![
+            ManualTodo::Replaced {
+                target: ".app/prefs.json".into(),
+                source: ".app/prefs.json".into(),
+                how: Replaced::Differs,
+                folder: Some(".app".into()),
+            },
+            ManualTodo::Replaced {
+                target: ".zshrc".into(),
+                source: ".zshrc".into(),
+                how: Replaced::Same,
+                folder: None,
+            },
+        ]
+    );
 }

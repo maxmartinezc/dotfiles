@@ -116,7 +116,7 @@ fn link_dry_run_and_as_choose_without_or_with_changes() {
     let dry = link(&f, &[&home.join(".zshrc")], &["--dry-run"]);
     assert!(dry.status.success(), "{}", output(&dry));
     assert!(
-        stdout(&dry).contains("Would link ~/.zshrc as .zshrc"),
+        stdout(&dry).contains("Would move ~/.zshrc into the repository and link it."),
         "{}",
         output(&dry)
     );
@@ -167,7 +167,7 @@ fn link_accepts_home_paths_and_previews_what_a_folder_commits() {
     let text = stdout(&dry);
     assert!(
         text.contains(
-            "Would link ~/.config/app as .config/app (2 files; 1 ignored by .gitignore):"
+            "Would move ~/.config/app into the repository and link it (2 files; 1 ignored by .gitignore):"
         ),
         "{text}"
     );

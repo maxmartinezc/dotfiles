@@ -11,69 +11,117 @@ fn home(a: &Adoption) -> String {
     format!("~/{}", a.target)
 }
 
-/// The dry run: each path, and for a folder the files it will commit.
+/// Where it goes in the repository, when not at the same path.
+fn place(a: &Adoption) -> String {
+    if a.source == a.target {
+        String::new()
+    } else {
+        format!(" as {}", a.source)
+    }
+}
+
+/// `1 file`, `2 files`, and the ones `.gitignore` leaves out.
+fn files(p: &Preview) -> String {
+    let n = match p.files.len() {
+        1 => "1 file".to_string(),
+        n => format!("{n} files"),
+    };
+    match p.ignored {
+        0 => n,
+        i => format!("{n}; {i} ignored by .gitignore"),
+    }
+}
+
+/// The path of a taken-in entry inside the folder.
+fn inside<'a>(a: &Adoption, target: &'a str) -> &'a str {
+    target
+        .strip_prefix(&format!("{}/", a.target))
+        .unwrap_or(target)
+}
+
+/// What linking the folder will do with an entry already linked inside it.
+fn note(inner: Inner) -> &'static str {
+    match inner {
+        Inner::Linked => "already linked on its own; the folder's link will cover it",
+        Inner::Missing => "not in your home folder; the repository's copy goes into the folder",
+        Inner::Replaced { differs: false } => {
+            "already in the repository; the folder's link will cover it"
+        }
+        Inner::Replaced { differs: true } => {
+            "changed by an app: your version is kept, the repository's older one goes to the \
+             backup"
+        }
+    }
+}
+
+/// The dry run: each path, and for a folder the files it will save, with a
+/// note on those already linked on their own.
 #[must_use]
 pub fn would_link(previews: &[Preview]) -> Outcome {
     let mut out = Outcome::default();
     for p in previews {
-        let head = format!("Would link {} as {}", home(&p.adoption), p.adoption.source);
+        let a = &p.adoption;
+        let head = format!(
+            "Would move {} into the repository{} and link it",
+            home(a),
+            place(a)
+        );
         if !p.is_folder {
-            out.say(head);
+            out.say(format!("{head}."));
             continue;
         }
-        let ignored = match p.ignored {
-            0 => String::new(),
-            n => format!("; {n} ignored by .gitignore"),
-        };
-        let files = match p.files.len() {
-            1 => "1 file".to_string(),
-            n => format!("{n} files"),
-        };
-        out.say(format!("{head} ({files}{ignored}):"));
-        out.stdout.extend(p.files.iter().map(|f| format!("  {f}")));
-        out.stdout.extend(
-            p.absorbs
-                .iter()
-                .map(|(l, inner)| taken_in(&l.target, *inner)),
-        );
+        out.say(format!("{head} ({}):", files(p)));
+        let notes: Vec<(&str, Inner)> = p
+            .absorbs
+            .iter()
+            .map(|(l, inner)| (inside(a, &l.target), *inner))
+            .collect();
+        let width = p.files.iter().map(String::len).max().unwrap_or(0);
+        for f in &p.files {
+            match notes.iter().find(|(rel, _)| rel == f) {
+                Some((_, inner)) => out.say(format!("  {f:<width$}  {}", note(*inner))),
+                None => out.say(format!("  {f}")),
+            }
+        }
+        // Entries with nothing in the home folder are not among its files.
+        for (rel, inner) in notes
+            .iter()
+            .filter(|(rel, _)| !p.files.iter().any(|f| f == rel))
+        {
+            out.say(format!("  {rel:<width$}  {}", note(*inner)));
+        }
     }
+    out.say("Nothing was changed.");
     out
 }
 
-/// What linking the folder does to an entry inside it.
-fn taken_in(target: &str, inner: Inner) -> String {
-    let what = match inner {
-        Inner::Linked | Inner::Missing => "its own entry goes; the folder's link covers it",
-        Inner::Replaced { differs: false } => {
-            "it was replaced by a regular file, the same as the repository's copy"
-        }
-        Inner::Replaced { differs: true } => {
-            "it was replaced by a regular file that differs: yours is kept, the repository's \
-             older copy goes to the backup"
-        }
-    };
-    format!("Takes in ~/{target}: {what}")
-}
-
-/// What was linked, and the files kept over an older repository copy.
+/// What was linked, the entries its folder now covers, and the files kept
+/// over an older repository copy.
 #[must_use]
-pub fn added(planned: &[Adoption], kept: &[Kept]) -> Outcome {
+pub fn added(previews: &[Preview], kept: &[Kept]) -> Outcome {
     let mut out = Outcome::default();
-    for a in planned {
-        out.say(format!("Linked {} as {}", home(a), a.source));
-        for l in &a.absorbs {
-            out.say(format!(
-                "  it takes in ~/{}, which no longer needs its own entry",
-                l.target
-            ));
-        }
-    }
-    for k in kept {
+    for p in previews {
+        let a = &p.adoption;
+        let count = if p.is_folder {
+            format!(" ({})", files(p))
+        } else {
+            String::new()
+        };
         out.say(format!(
-            "Kept your ~/{}; the repository's older copy is in {}",
-            k.target,
-            k.saved.display()
+            "Moved {} into the repository{} and linked it{count}.",
+            home(a),
+            place(a)
         ));
+        for (l, _) in &p.absorbs {
+            let rel = inside(a, &l.target);
+            match kept.iter().find(|k| k.target == l.target) {
+                Some(k) => out.say(format!(
+                    "  Kept your {rel} (changed by an app); the repository's older one is in {}",
+                    k.saved.display()
+                )),
+                None => out.say(format!("  {rel} is now covered by the folder's link.")),
+            }
+        }
     }
     out
 }

@@ -4,6 +4,7 @@ pub mod adopt;
 pub mod changes;
 pub mod check;
 pub mod errors;
+pub mod heading;
 pub mod pull;
 pub mod release;
 pub mod repair;

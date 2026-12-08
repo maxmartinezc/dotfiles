@@ -1,12 +1,12 @@
 //! Linking: plan each target, then apply the plan with backups, verify it,
 //! and roll this run's changes back if anything fails.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use dotfiles_core::link_plan::{self, LinkAction, LinkPlan, PlannedLink, TargetState};
 use dotfiles_core::manifest::Manifest;
 use dotfiles_core::place::Place;
-use dotfiles_core::status::Replaced;
+use dotfiles_core::status::{LinkState, Replaced};
 
 use crate::error::Error;
 use crate::system::backups::Backups;
@@ -47,17 +47,31 @@ pub fn plan(manifest: &Manifest, place: &Place) -> Result<LinkPlan, Error> {
     Ok(LinkPlan { links: planned })
 }
 
-/// How a regular file where the link should be compares with the repository's
-/// copy, or `None` when no regular file is there.
-pub fn replaced(planned: &PlannedLink) -> Option<Replaced> {
-    if links::state(&planned.target, &planned.source) != TargetState::Other {
-        return None;
-    }
-    Some(if files::same_content(&planned.target, &planned.source) {
+/// How the regular file at `target`, where the link to `source` should be,
+/// compares with the repository's copy.
+pub fn compare(target: &Path, source: &Path) -> Replaced {
+    if files::same_content(target, source) {
         Replaced::Same
     } else {
         Replaced::Differs
-    })
+    }
+}
+
+/// How a regular file at `target` compares with `source`; `None` when no
+/// regular file is there.
+pub fn replaced(target: &Path, source: &Path) -> Option<Replaced> {
+    (links::state(target, source) == TargetState::Other).then(|| compare(target, source))
+}
+
+/// What is at a planned link's target. Only a target the plan would back up
+/// can hold a regular file, so only those are looked at again.
+pub fn state(planned: &PlannedLink) -> LinkState {
+    match planned.action {
+        LinkAction::Keep => LinkState::Linked,
+        LinkAction::BackupAndLink => replaced(&planned.target, &planned.source)
+            .map_or(LinkState::NotLinked, LinkState::Replaced),
+        LinkAction::Create | LinkAction::Repoint { .. } => LinkState::NotLinked,
+    }
 }
 
 /// This run's changes, to undo them.

@@ -47,9 +47,8 @@ pub fn sync(ctx: &Ctx<'_>, out: &mut Outcome) -> Result<(), Error> {
         record(ctx, &edits)?;
     }
     if !plan.incoming.is_empty() {
-        let pulled = pull::pull(ctx)?;
-        out.append(present_pull::pulled(&pulled));
-        let since = pulled.before;
+        let since = pull::pull(ctx, &plan.remote)?;
+        out.append(present_pull::pulled(plan.incoming.len(), &plan.remote));
         repair::repair(
             ctx,
             &repair::Options {

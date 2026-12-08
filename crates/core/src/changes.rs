@@ -5,6 +5,7 @@
 use std::path::Path;
 
 use crate::manifest::Manifest;
+use crate::paths::at_or_inside;
 
 /// What happened to a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,12 +110,10 @@ pub fn repo_path(path: &Path, home: &Path, repo: &Path, m: &Manifest) -> Option<
 #[must_use]
 pub fn within(path: &str, scope: &[String]) -> bool {
     let path = path.trim_end_matches('/');
-    let inside =
-        |outer: &str, inner: &str| inner == outer || inner.starts_with(&format!("{outer}/"));
     scope.is_empty()
         || scope
             .iter()
-            .any(|s| s.is_empty() || inside(s, path) || inside(path, s))
+            .any(|s| s.is_empty() || at_or_inside(s, path) || at_or_inside(path, s))
 }
 
 #[cfg(test)]

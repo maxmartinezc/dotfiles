@@ -1,6 +1,6 @@
 //! The "To do by hand" lines of the status view.
 
-use dotfiles_core::status::{ManualTodo, Replaced};
+use dotfiles_core::status::{ManualTodo, Replaced, folder_to_link};
 
 use super::count;
 use crate::outcome::PROGRAM;
@@ -8,7 +8,7 @@ use crate::outcome::PROGRAM;
 /// One thing to do by hand, in words.
 pub(super) fn todo(t: &ManualTodo) -> String {
     match t {
-        ManualTodo::Save { changes, .. } => format!(
+        ManualTodo::Save { changes } => format!(
             "save the {} with {PROGRAM} sync, or throw them away with {PROGRAM} discard",
             count(*changes)
         ),
@@ -23,19 +23,18 @@ pub(super) fn todo(t: &ManualTodo) -> String {
             target,
             source,
             how,
-            folder,
-        } => replaced(target, source, *how, folder.as_deref()),
+        } => replaced(target, source, *how),
     }
 }
 
 /// What to do about a link an app replaced with a regular file.
-fn replaced(target: &str, source: &str, how: Replaced, folder: Option<&str>) -> String {
+fn replaced(target: &str, source: &str, how: Replaced) -> String {
     let what = match how {
         Replaced::Same => "a regular file (the same as the repository's)",
         Replaced::Differs => "a regular file that differs from the repository's",
     };
     let head = format!("~/{target} is no longer a link: an app replaced it with {what}");
-    match (folder, how) {
+    match (folder_to_link(target), how) {
         (Some(dir), _) => format!(
             "{head}. Link its folder instead, which keeps yours and survives the app's saves \
              (if the folder is only that app's): {PROGRAM} link ~/{dir}"

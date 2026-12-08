@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use crate::manifest::{Link, Manifest, StepKind};
-use crate::paths::Anchored;
+use crate::paths::{Anchored, at_or_inside};
 
 /// Why a path cannot be unlinked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,8 +36,10 @@ pub fn plan(path: &Path, home: &Path, m: &Manifest) -> Result<Link, ReleaseRefus
         .iter()
         .find(|l| l.target == target)
         .ok_or(ReleaseRefusal::NotLinked)?;
-    let inside = |p: &str| p == link.source || p.starts_with(&format!("{}/", link.source));
-    if let Some(user) = users(m).into_iter().find(|(_, p)| inside(p)) {
+    if let Some(user) = users(m)
+        .into_iter()
+        .find(|(_, p)| at_or_inside(&link.source, p))
+    {
         return Err(ReleaseRefusal::UsedBy(user.0));
     }
     Ok(link.clone())

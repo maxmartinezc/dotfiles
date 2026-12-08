@@ -25,7 +25,6 @@ pub use absorb::{Inner, Kept};
 pub use adopt::Preview;
 pub use init::LiveCheckout;
 pub use links::Applied;
-pub use pull::{Pull, Pulled};
 pub use repair::Options as RepairOptions;
 pub use steps::{StepEvent, StepsReport};
 pub use sync::Plan as SyncPlan;

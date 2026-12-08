@@ -40,10 +40,7 @@ fn lists_the_todos_that_apply() {
     assert_eq!(
         all,
         vec![
-            ManualTodo::Save {
-                changes: 2,
-                remote: "me/dots".into()
-            },
+            ManualTodo::Save { changes: 2 },
             ManualTodo::Manifest("run: herdr integration install claude".into()),
             ManualTodo::Manifest("open the iTerm profile".into()),
             ManualTodo::AllowWatcher,
@@ -67,14 +64,12 @@ fn counts_problems() {
             LinkStatus {
                 target: ".a".into(),
                 source: "a".into(),
-                linked: false,
-                replaced: None,
+                state: LinkState::NotLinked,
             },
             LinkStatus {
                 target: ".b".into(),
                 source: "b".into(),
-                linked: true,
-                replaced: None,
+                state: LinkState::Linked,
             },
         ],
         tools: None,
@@ -98,16 +93,15 @@ fn counts_problems() {
 
 #[test]
 fn a_replaced_link_asks_to_link_its_folder() {
-    let link = |target: &str, replaced| LinkStatus {
+    let link = |target: &str, state| LinkStatus {
         target: target.into(),
         source: target.into(),
-        linked: false,
-        replaced,
+        state,
     };
     let todos = replaced(&[
-        link(".app/prefs.json", Some(Replaced::Differs)),
-        link(".zshrc", Some(Replaced::Same)),
-        link(".gone", None),
+        link(".app/prefs.json", LinkState::Replaced(Replaced::Differs)),
+        link(".zshrc", LinkState::Replaced(Replaced::Same)),
+        link(".gone", LinkState::NotLinked),
     ]);
     assert_eq!(
         todos,
@@ -116,14 +110,14 @@ fn a_replaced_link_asks_to_link_its_folder() {
                 target: ".app/prefs.json".into(),
                 source: ".app/prefs.json".into(),
                 how: Replaced::Differs,
-                folder: Some(".app".into()),
             },
             ManualTodo::Replaced {
                 target: ".zshrc".into(),
                 source: ".zshrc".into(),
                 how: Replaced::Same,
-                folder: None,
             },
         ]
     );
+    assert_eq!(folder_to_link(".app/prefs.json"), Some(".app"));
+    assert_eq!(folder_to_link(".zshrc"), None);
 }

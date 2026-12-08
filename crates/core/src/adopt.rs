@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::audit::Finding;
 use crate::manifest::{Link, Manifest};
-use crate::paths::{PathError, validate_relative};
+use crate::paths::{PathError, at_or_inside, validate_relative};
 
 /// A file or folder to adopt: its place under home and in the repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,11 +79,10 @@ pub fn plan(
         return Err(Refusal::AlreadyLinked);
     }
     let absorbs = absorbed(&target, &source, m)?;
-    let inside = |outer: &str, inner: &str| inner.starts_with(&format!("{outer}/"));
     if m.links
         .iter()
         .filter(|l| !absorbs.contains(l))
-        .any(|l| l.source == source || inside(&l.source, &source) || inside(&source, &l.source))
+        .any(|l| at_or_inside(&l.source, &source) || at_or_inside(&source, &l.source))
     {
         return Err(Refusal::SourceTaken(source));
     }
@@ -92,6 +91,15 @@ pub fn plan(
         source,
         absorbs,
     })
+}
+
+/// Whether the repository paths `files`, already in the folder a link would
+/// move in, all belong to the entries it takes in, so nothing else is lost.
+#[must_use]
+pub fn only_absorbed(files: &[String], absorbs: &[Link]) -> bool {
+    files
+        .iter()
+        .all(|f| absorbs.iter().any(|l| at_or_inside(&l.source, f)))
 }
 
 /// The entries inside the folder `target`, each of which must sit at the same
@@ -178,6 +186,14 @@ mod tests {
         let m2 = manifest();
         let inner = plan(Path::new("/h/x"), home, live, Some("shell/x"), &m2).unwrap_err();
         assert_eq!(inner, Refusal::SourceTaken("shell/x".into()));
+    }
+
+    #[test]
+    fn a_folder_already_in_the_repository_holds_only_what_it_takes_in() {
+        let m = Manifest::parse("[[link]]\nsource = \".app/a\"\ntarget = \".app/a\"\n").unwrap();
+        let files = |list: &[&str]| list.iter().map(|f| (*f).to_string()).collect::<Vec<_>>();
+        assert!(only_absorbed(&files(&[".app/a"]), &m.links));
+        assert!(!only_absorbed(&files(&[".app/a", ".app/b"]), &m.links));
     }
 
     #[test]

@@ -1,6 +1,5 @@
 //! `dotfiles status`: what is set up on this Mac and what is left to do by hand.
 
-use dotfiles_core::link_plan::LinkAction;
 use dotfiles_core::manifest::{Manifest, Step, StepKind};
 use dotfiles_core::npm::is_current;
 use dotfiles_core::status::{
@@ -64,8 +63,7 @@ pub fn report(ctx: &Ctx<'_>, manifest: &Manifest, facts: &RunFacts) -> Result<St
         .map(|(entry, planned)| LinkStatus {
             target: planned.target_rel.clone(),
             source: entry.source.clone(),
-            linked: planned.action == LinkAction::Keep,
-            replaced: links::replaced(planned),
+            state: links::state(planned),
         })
         .collect();
     let mut todos = status::replaced(&links);

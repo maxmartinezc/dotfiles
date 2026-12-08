@@ -9,7 +9,7 @@ use dotfiles_core::audit::{self, RepoFile};
 use dotfiles_core::manifest::{FILE_NAME, Link, Manifest, link_entry};
 use dotfiles_core::release::without_entry;
 
-use super::absorb::{self, Inner, Kept};
+use super::absorb::{self, Inner, Kept, Undo};
 use super::{Ctx, require_live};
 use crate::error::Error;
 use crate::outcome::Outcome;
@@ -55,8 +55,7 @@ pub fn link(
         out.append(present::would_link(&previews));
         return Ok(());
     }
-    let planned: Vec<Adoption> = previews.iter().map(|p| p.adoption.clone()).collect();
-    let kept = adopt_all(ctx, &planned).map_err(Error::AdoptFailed)?;
+    let kept = adopt_all(ctx, &previews).map_err(Error::AdoptFailed)?;
     out.append(present::added(&previews, &kept));
     out.append(present::to_save(&ctx.remote()));
     Ok(())
@@ -159,41 +158,41 @@ fn committed(ctx: &Ctx<'_>, path: &Path, source: &str) -> Result<(Vec<RepoFile>,
 
 /// Moves, links, writes the manifest, and commits; puts everything back on
 /// failure. Returns the files kept over an older repository copy.
-fn adopt_all(ctx: &Ctx<'_>, planned: &[Adoption]) -> Result<Vec<Kept>, String> {
+fn adopt_all(ctx: &Ctx<'_>, previews: &[Preview]) -> Result<Vec<Kept>, String> {
     let (repo, home) = (&ctx.place.repo, &ctx.place.home);
+    let planned: Vec<Adoption> = previews.iter().map(|p| p.adoption.clone()).collect();
     let before = repo::manifest_text(repo)?;
     let mut paths: Vec<&str> = planned.iter().map(|a| a.source.as_str()).collect();
     paths.push(FILE_NAME);
-    let mut done: Vec<(PathBuf, PathBuf)> = Vec::new();
     let mut undo = Vec::new();
     let mut kept = Vec::new();
     let backups = ctx.backups();
     let result = (|| {
         let mut text = before.clone();
-        for a in planned {
+        for p in previews {
+            let a = &p.adoption;
             let (target, source) = (home.join(&a.target), repo.join(&a.source));
-            if !a.absorbs.is_empty() {
+            if !p.absorbs.is_empty() {
                 kept.extend(absorb::take_in(
-                    ctx, &a.absorbs, &source, &backups, &mut undo,
+                    ctx, &p.absorbs, &source, &backups, &mut undo,
                 )?);
-                for l in &a.absorbs {
+                for (l, _) in &p.absorbs {
                     text = without_entry(&text, l)
                         .ok_or("an entry inside it is not in dotfiles.toml")?;
                 }
             }
             files::move_to(&target, &source)?;
-            done.push((target.clone(), source.clone()));
+            undo.push(Undo::Adopted {
+                target: target.clone(),
+                source: source.clone(),
+            });
             links::link(&source, &target)?;
             text.push_str(&link_entry(&a.source, &a.target));
         }
         repo::write_manifest(repo, &text)?;
-        ctx.git().commit(&paths, &adopt::commit_message(planned))
+        ctx.git().commit(&paths, &adopt::commit_message(&planned))
     })();
     if let Err(e) = result {
-        for (target, source) in done.iter().rev() {
-            let _ = links::unlink(target);
-            let _ = files::move_to(source, target);
-        }
         absorb::put_back(&undo);
         backups.tidy();
         let _ = repo::write_manifest(repo, &before);

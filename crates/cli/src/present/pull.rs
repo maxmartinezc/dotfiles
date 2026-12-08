@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::commands::{LiveCheckout, Pull, Pulled};
+use crate::commands::LiveCheckout;
 
 use dotfiles_core::changes::repo_name;
 use dotfiles_core::manifest::FILE_NAME;
@@ -11,16 +11,13 @@ use super::status::count;
 
 use crate::outcome::{Outcome, PROGRAM};
 
-/// What `sync` brought in.
+/// What `sync` brought in: `changes` files from `remote`.
 #[must_use]
-pub fn pulled(p: &Pulled) -> Outcome {
-    let remote = &p.remote;
-    Outcome::lines(vec![match p.pull {
-        Pull::UpToDate => format!("Nothing new in {remote}."),
-        Pull::FastForwarded | Pull::Merged => {
-            format!("Brought in {} from {remote}.", count(p.changes))
-        }
-    }])
+pub fn pulled(changes: usize, remote: &str) -> Outcome {
+    Outcome::lines(vec![format!(
+        "Brought in {} from {remote}.",
+        count(changes)
+    )])
 }
 
 /// What `init` did with `~/.dotfiles`.

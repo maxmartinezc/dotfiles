@@ -1,6 +1,6 @@
 //! A command's refusal or failure, worded for the command line.
 
-use dotfiles_core::changes::{Change, repo_name};
+use dotfiles_core::changes::repo_name;
 use dotfiles_core::manifest::FILE_NAME;
 
 use crate::error::Error;
@@ -61,13 +61,7 @@ fn repository(error: &Error) -> String {
             "{} is not a dotfiles repository (it has no Git history)",
             p.display()
         ),
-        Error::Dirty { changes, remote } => dirty(changes, remote),
         Error::FetchFailed(e) => format!("could not reach the repository online: {e}"),
-        Error::NoUpstream(remote) => {
-            format!(
-                "{remote} has nothing to bring in yet; save this Mac's files with {PROGRAM} sync"
-            )
-        }
         Error::MergeConflict {
             remote,
             repo,
@@ -121,20 +115,6 @@ fn linking(error: &Error) -> String {
         Error::ReleaseFailed(e) => format!("unlinking failed ({e}); everything was put back"),
         _ => format!("{error:?}"),
     }
-}
-
-fn dirty(changes: &[Change], remote: &str) -> String {
-    let mut msg = vec![format!(
-        "this Mac has changes not saved to {remote} yet (often an app editing a linked file):"
-    )];
-    msg.extend(changes.iter().map(super::status::change));
-    msg.push(String::new());
-    msg.push(format!("See them:         {PROGRAM} diff"));
-    msg.push(format!(
-        "Keep them:        {PROGRAM} sync (it also brings in what is new)"
-    ));
-    msg.push(format!("Throw them away:  {PROGRAM} discard"));
-    msg.join("\n")
 }
 
 fn conflict(remote: &str, repo: &str, files: &[String]) -> String {

@@ -2,7 +2,7 @@
 
 use dotfiles_core::changes::{Change, ChangeKind};
 use dotfiles_core::status::{
-    BrewState, LinkStatus, Replaced, Source, StatusReport, StepState, StepStatus,
+    BrewState, LinkState, LinkStatus, Source, StatusReport, StepState, StepStatus,
 };
 use dotfiles_core::tools::ToolsReport;
 
@@ -14,10 +14,16 @@ use todo::todo;
 /// `1 change`, `2 changes`.
 #[must_use]
 pub fn count(n: usize) -> String {
+    plural(n, "change")
+}
+
+/// `1 file`, `2 files`: `n` of `noun`, which takes an `s` for more than one.
+#[must_use]
+pub fn plural(n: usize, noun: &str) -> String {
     if n == 1 {
-        "1 change".into()
+        format!("1 {noun}")
     } else {
-        format!("{n} changes")
+        format!("{n} {noun}s")
     }
 }
 
@@ -75,9 +81,7 @@ fn step(s: &StepStatus) -> String {
 fn width(rows: &[(String, String)]) -> usize {
     rows.iter()
         .map(|(l, _)| l.len())
-        .chain([KIND_WIDTH])
-        .max()
-        .unwrap_or(KIND_WIDTH)
+        .fold(KIND_WIDTH, usize::max)
 }
 
 fn rows(rows: &[(String, String)], width: usize) -> Vec<String> {
@@ -114,15 +118,18 @@ fn links(links: &[LinkStatus]) -> String {
     let total = links.len();
     let not_linked: Vec<&str> = links
         .iter()
-        .filter(|l| !l.linked)
+        .filter(|l| l.state != LinkState::Linked)
         .map(|l| l.target.as_str())
         .collect();
     if not_linked.is_empty() {
         return ok(&format!("{total} of {total} linked"));
     }
     let sample: Vec<&str> = not_linked.iter().take(3).copied().collect();
-    // Repair would set aside a file an app changed: the to-do says what to do.
-    let next = if links.iter().any(|l| l.replaced == Some(Replaced::Differs)) {
+    // A replaced link has its own to-do below (repair would not keep it linked).
+    let next = if links
+        .iter()
+        .any(|l| matches!(l.state, LinkState::Replaced(_)))
+    {
         "see below".to_string()
     } else {
         format!("run: {PROGRAM} repair")
@@ -145,15 +152,13 @@ fn link_list(out: &mut Outcome, links: &[LinkStatus]) {
         } else {
             format!("~/{} -> {}", l.target, l.source)
         };
-        out.say(if l.linked {
-            format!("  {line}")
-        } else {
-            let why = if l.replaced.is_some() {
-                "replaced by a regular file"
-            } else {
-                "not linked"
-            };
-            format!("  {}", attention(&format!("{line} ({why})")))
+        out.say(match l.state {
+            LinkState::Linked => format!("  {line}"),
+            LinkState::NotLinked => format!("  {}", attention(&format!("{line} (not linked)"))),
+            LinkState::Replaced(_) => format!(
+                "  {}",
+                attention(&format!("{line} (replaced by a regular file)"))
+            ),
         });
     }
 }
@@ -228,7 +233,7 @@ pub fn report(report: &StatusReport, show_links: bool) -> Outcome {
     let mut out = Outcome::lines(vec![String::new(), section("Status")]);
     out.stdout.extend(rows(&table, width));
     out.stdout.extend(note);
-    if let (true, StatusReport::Machine { links, .. }) = (show_links, report) {
+    if show_links && let StatusReport::Machine { links, .. } = report {
         link_list(&mut out, links);
     }
     changes(&mut out, source, width);

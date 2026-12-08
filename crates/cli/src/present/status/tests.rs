@@ -3,7 +3,8 @@ use std::path::PathBuf;
 use dotfiles_core::changes::{Change, ChangeKind};
 use dotfiles_core::interval::Interval;
 use dotfiles_core::status::{
-    BrewState, LinkStatus, ManualTodo, Replaced, Source, StatusReport, StepState, StepStatus,
+    BrewState, LinkState, LinkStatus, ManualTodo, Replaced, Source, StatusReport, StepState,
+    StepStatus,
 };
 use dotfiles_core::watcher::{AgentState, WatcherState};
 
@@ -16,7 +17,6 @@ fn machine(changes: Vec<Change>) -> StatusReport {
     } else {
         vec![ManualTodo::Save {
             changes: changes.len(),
-            remote: "me/my-dotfiles".into(),
         }]
     };
     StatusReport::Machine {
@@ -31,14 +31,12 @@ fn machine(changes: Vec<Change>) -> StatusReport {
             LinkStatus {
                 target: ".zshrc".into(),
                 source: "shell/zshrc".into(),
-                linked: true,
-                replaced: None,
+                state: LinkState::Linked,
             },
             LinkStatus {
                 target: ".config/app".into(),
                 source: ".config/app".into(),
-                linked: true,
-                replaced: None,
+                state: LinkState::Linked,
             },
         ],
         tools: None,
@@ -127,7 +125,7 @@ fn up_to_date_has_no_list_or_to_do() {
 fn lists_every_link_on_request_marking_the_missing_ones() {
     let mut report = machine(Vec::new());
     if let StatusReport::Machine { links, .. } = &mut report {
-        links[1].linked = false;
+        links[1].state = LinkState::NotLinked;
     }
     let text = shown(&super::report(&report, true).stdout);
     let at = text
@@ -157,8 +155,7 @@ fn lists_every_link_on_request_marking_the_missing_ones() {
 fn a_replaced_link_points_to_its_folder_not_to_repair() {
     let mut report = machine(Vec::new());
     if let StatusReport::Machine { links, todos, .. } = &mut report {
-        links[1].linked = false;
-        links[1].replaced = Some(Replaced::Differs);
+        links[1].state = LinkState::Replaced(Replaced::Differs);
         *todos = dotfiles_core::status::replaced(links);
     }
     let text = shown(&super::report(&report, true).stdout);

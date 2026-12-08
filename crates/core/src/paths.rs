@@ -91,9 +91,23 @@ pub fn tilde(path: &Path, home: &Path) -> String {
     }
 }
 
+/// True when the relative path `inner` is `outer` or inside it.
+#[must_use]
+pub fn at_or_inside(outer: &str, inner: &str) -> bool {
+    inner == outer || inner.starts_with(&format!("{outer}/"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn at_or_inside_needs_a_whole_folder_name() {
+        assert!(at_or_inside(".app", ".app"));
+        assert!(at_or_inside(".app", ".app/prefs.json"));
+        assert!(!at_or_inside(".app", ".apple/x"));
+        assert!(!at_or_inside(".app/x", ".app"));
+    }
 
     #[test]
     fn rejects_unsafe_paths() {

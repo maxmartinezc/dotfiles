@@ -17,18 +17,29 @@ pub struct Entry {
 #[must_use]
 pub fn walk(path: &Path) -> Vec<Entry> {
     let mut out = Vec::new();
-    collect(path, "", &mut out);
+    collect(path, "", true, &mut out);
     out
 }
 
-fn collect(path: &Path, rel: &str, out: &mut Vec<Entry>) {
+/// The paths of every file at or under `path`, relative to it, without
+/// reading them or following links.
+#[must_use]
+pub fn names(path: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    collect(path, "", false, &mut out);
+    out.into_iter().map(|e| e.rel).collect()
+}
+
+fn collect(path: &Path, rel: &str, read: bool, out: &mut Vec<Entry>) {
     let Ok(meta) = fs::symlink_metadata(path) else {
         return;
     };
     if !meta.is_dir() {
         out.push(Entry {
             rel: rel.to_string(),
-            bytes: meta.is_file().then(|| fs::read(path).ok()).flatten(),
+            bytes: (read && meta.is_file())
+                .then(|| fs::read(path).ok())
+                .flatten(),
         });
         return;
     }
@@ -46,7 +57,7 @@ fn collect(path: &Path, rel: &str, out: &mut Vec<Entry>) {
         } else {
             format!("{rel}/{name}")
         };
-        collect(&path.join(&name), &child, out);
+        collect(&path.join(&name), &child, read, out);
     }
 }
 
@@ -82,12 +93,16 @@ pub fn remove_empty(dir: &Path) -> bool {
 /// Whether the files at `a` and `b` hold the same bytes (folders: the same
 /// files with the same bytes).
 #[must_use]
-pub fn same_content(a: &Path, b: &Path) -> bool {
-    let (x, y) = (walk(a), walk(b));
-    x.len() == y.len()
-        && x.iter()
-            .zip(&y)
-            .all(|(p, q)| p.rel == q.rel && p.bytes.is_some() && p.bytes == q.bytes)
+pub fn same_content(left: &Path, right: &Path) -> bool {
+    let rels = names(left);
+    rels == names(right)
+        && rels.iter().all(|rel| {
+            let (one, other) = (left.join(rel), right.join(rel));
+            let len = |p: &Path| fs::symlink_metadata(p).ok().map(|m| m.len());
+            len(&one).is_some()
+                && len(&one) == len(&other)
+                && matches!((fs::read(&one), fs::read(&other)), (Ok(x), Ok(y)) if x == y)
+        })
 }
 
 /// Removes the empty folders above `path`, up to (not including) `stop`.
@@ -119,6 +134,25 @@ mod tests {
         move_to(&t.path().join("repo/.config/nvim"), &dir).map_err(std::io::Error::other)?;
         remove_empty_parents(&t.path().join("repo/.config/nvim"), &t.path().join("repo"));
         assert!(!t.path().join("repo/.config").exists() && t.path().join("repo").is_dir());
+        Ok(())
+    }
+
+    #[test]
+    fn lists_names_and_compares_contents() -> std::io::Result<()> {
+        let t = tempfile::tempdir()?;
+        let (a, b) = (t.path().join("a"), t.path().join("b"));
+        for dir in [&a, &b] {
+            fs::create_dir_all(dir.join("sub"))?;
+            fs::write(dir.join("x"), "1")?;
+            fs::write(dir.join("sub/y"), "2")?;
+        }
+        assert_eq!(names(&a), vec!["sub/y", "x"]);
+        assert!(same_content(&a, &b));
+        fs::write(b.join("sub/y"), "3")?;
+        assert!(!same_content(&a, &b));
+        fs::write(b.join("sub/y"), "2")?;
+        fs::write(b.join("z"), "")?;
+        assert!(!same_content(&a, &b));
         Ok(())
     }
 }

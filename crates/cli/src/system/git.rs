@@ -201,12 +201,6 @@ impl Git {
         process::has_ref(&self.repo, name)
     }
 
-    /// Commits on `upstream` that HEAD lacks.
-    #[must_use]
-    pub fn behind(&self, upstream: &str) -> Option<u64> {
-        process::count(&self.repo, &format!("HEAD..{upstream}"))
-    }
-
     /// Fast-forwards to `upstream`; false when it cannot.
     #[must_use]
     pub fn fast_forward(&self, upstream: &str) -> bool {

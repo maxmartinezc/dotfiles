@@ -52,11 +52,6 @@ pub fn has_ref(dir: &Path, name: &str) -> bool {
     git(dir, &["rev-parse", "--verify", "--quiet", name]).is_ok()
 }
 
-/// The number of commits in `range`.
-pub fn count(dir: &Path, range: &str) -> Option<u64> {
-    git_line(dir, &["rev-list", "--count", range]).and_then(|s| s.parse().ok())
-}
-
 /// The URL of `origin`.
 pub fn remote_url(dir: &Path) -> Option<String> {
     git_line(dir, &["remote", "get-url", "origin"])

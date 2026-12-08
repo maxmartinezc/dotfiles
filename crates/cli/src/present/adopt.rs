@@ -1,8 +1,10 @@
 //! What `link` did or would do.
 
 use dotfiles_core::adopt::{Adoption, Refusal};
+use dotfiles_core::status::Replaced;
 
 use super::check::line;
+use super::status::plural;
 use crate::commands::{Inner, Kept, Preview};
 use crate::outcome::{Outcome, PROGRAM};
 
@@ -22,10 +24,7 @@ fn place(a: &Adoption) -> String {
 
 /// `1 file`, `2 files`, and the ones `.gitignore` leaves out.
 fn files(p: &Preview) -> String {
-    let n = match p.files.len() {
-        1 => "1 file".to_string(),
-        n => format!("{n} files"),
-    };
+    let n = plural(p.files.len(), "file");
     match p.ignored {
         0 => n,
         i => format!("{n}; {i} ignored by .gitignore"),
@@ -44,10 +43,10 @@ fn note(inner: Inner) -> &'static str {
     match inner {
         Inner::Linked => "already linked on its own; the folder's link will cover it",
         Inner::Missing => "not in your home folder; the repository's copy goes into the folder",
-        Inner::Replaced { differs: false } => {
+        Inner::Replaced(Replaced::Same) => {
             "already in the repository; the folder's link will cover it"
         }
-        Inner::Replaced { differs: true } => {
+        Inner::Replaced(Replaced::Differs) => {
             "changed by an app: your version is kept, the repository's older one goes to the \
              backup"
         }
